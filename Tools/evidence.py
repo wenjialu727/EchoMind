@@ -2,7 +2,7 @@
 from pathlib import Path
 from html import escape
 from zipfile import ZipFile
-import json, re, subprocess, sys
+import base64, json, re, subprocess, sys
 
 ROOT = Path(__file__).resolve().parents[1]
 SCENES = {"01-reader": "阅读样文", "sense-river": "bank · 河岸", "sense-money": "bank · 银行",
@@ -21,7 +21,7 @@ def require(condition, message):
         raise ValueError(message)
 
 
-def inspect(run, layout, revision):
+def inspect(run, layout, revision, tour=None):
     folder = run / ("Evidence-" + layout)
     data = folder / "build"
     lines = (data / "revision.txt").read_text(encoding="utf-8").splitlines()
@@ -52,6 +52,16 @@ def inspect(run, layout, revision):
     require(found.keys() == scenes.keys(), f"{layout} missing {scenes.keys() - found.keys()}")
     device = escape(" · ".join(lines[1:]))
     print(device, len(found), "screens")
+    if tour is not None:
+        images = []
+        for key in JOURNEY:
+            png = run / found[key]
+            mime = "png" if png.suffix.lower() == ".png" else "jpeg"
+            images.append(f"data:image/{mime};base64," + base64.b64encode(png.read_bytes()).decode())
+        tour[layout] = {"device": lines[-1].rsplit(" ", 1)[0], "images":images}
+        checks = [ln for ln in tests.splitlines() if "PROBE " in ln]
+        print("\n".join(checks))
+        print("Skipped checks:", len(re.findall(r"Test Case .* skipped ",tests)))
     def cards(items):
         return "".join(f'<a href="{found[key]}"><img loading="lazy" src="{found[key]}" alt="{label}">{label}</a>'
                        for key, label in items.items())
@@ -69,7 +79,11 @@ def main(run):
                 and app.testzip() is None, "Invalid simulator archive")
         for name in ("Learning.json", "Starter.json"):
             require(app.read("EchoMind.app/" + name) == (ROOT / "Resources" / name).read_bytes(), "Resource mismatch")
-    sections = "".join(inspect(run, layout, revision) for layout in ("regular", "compact"))
+    tour = {"commit":revision[:7], "titles":[v.split("　",1)[1] for v in JOURNEY.values()]}
+    sections = "".join(inspect(run, layout, revision, tour) for layout in ("regular", "compact"))
+    template = (ROOT / "Tools/tour.html").read_text(encoding="utf-8")
+    (run / "replay.html").write_text(template.replace("__CAPTURES__", json.dumps(tour, ensure_ascii=False)
+        .replace("<", r"\u003c")), encoding="utf-8")
     page = """<!DOCTYPE html><html lang="zh-CN"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>EchoMind · 模拟器实测</title>
 <style>
@@ -81,7 +95,7 @@ img{width:100%;display:block;border-radius:18px;margin-bottom:12px;box-shadow:0 
 summary{padding:18px 0;cursor:pointer}h2{border-top:1px solid #cddecf;padding-top:20px}
 </style><h1>EchoMind · 阶段 2 模拟器实测</h1><p>从新建材料到重启后核对进度。点选截图可查看原图。词表由人工编写。</p>"""
     (run / "index.html").write_text(page + f"<code>{revision}</code>" + sections + "</html>", encoding="utf-8")
-    print("Verified", revision, run / "index.html")
+    print("Verified", revision, run / "index.html", run / "replay.html")
 
 
 if __name__ == "__main__":

@@ -1,0 +1,88 @@
+<!doctype html><html lang="zh-CN">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>EchoMind · 从一段英文到一次复习</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f1f5ef;color:#133c32;font:16px/1.65 system-ui,"Microsoft YaHei",sans-serif}
+main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:5vw;max-width:1060px;min-height:100svh;padding:30px;margin:auto;align-items:center}
+header,nav,.row,footer{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header,.row{justify-content:space-between}
+header strong{letter-spacing:-.8px;font-size:26px}header small,footer,p{color:#4b675d}
+nav{margin:22px 0;gap:8px}button{font:inherit;color:inherit;background:transparent;border:0;cursor:pointer;padding:0}
+button:focus-visible{outline:3px solid #cd822d;outline-offset:2px}
+nav button,.row button,select{border:1px solid #ccdbd1;background:#fff;border-radius:13px;padding:10px 16px}
+nav button{font-size:14px}button[aria-pressed=true],button.primary{background:#10564c;color:#fff;border-color:#10564c}
+button:hover:not(:disabled){box-shadow:0 0 0 2px #6db69b}button:disabled{opacity:.45;cursor:auto}
+article{background:white;padding:clamp(20px,3vw,32px);border-radius:23px;box-shadow:0 7px 36px #2a614209}
+h1{font-size:clamp(23px,3vw,31px);line-height:1.3;margin:13px 0;letter-spacing:-.5px}
+p{min-height:84px;margin:6px 0 22px;line-height:1.75}#stage{font-weight:650;font-size:14px;color:#126653}
+#ticks{display:grid;grid-template-columns:repeat(13,1fr);gap:4px;margin-top:12px}
+#ticks button{border-radius:7px;font-size:13px;font-weight:bold;line-height:2.4;background:#e2eee6}
+#ticks button[aria-pressed=true]{background:#10564c}
+select{font:inherit;color:inherit;width:100%;margin-top:16px;border-radius:12px}
+footer{margin-top:22px;font-size:13px}
+figure{margin:0;display:grid;place-items:center}
+#nextScreen{border-radius:8%/4%;overflow:hidden;box-shadow:0 0 0 5px #1d312b,0 20px 56px #0f352621;max-width:100%}
+#nextScreen:hover{box-shadow:0 0 0 5px #286456,0 18px 52px #0f352638}
+img{display:block;height:min(86svh,880px);max-width:100%;object-fit:contain;background:#131b18}
+@media(max-width:760px){
+main{display:flex;flex-direction:column;gap:22px;padding:16px;min-height:0}
+aside{max-width:520px}nav{margin:10px 0}article{padding:15px}h1{margin:6px 0}p{margin:4px 0 12px;min-height:0;font-size:14px}
+#ticks button{font-size:11px}select{margin-top:8px}footer{margin-top:8px}img{height:auto;max-height:72svh;width:auto}
+}
+</style>
+<main>
+<aside>
+<header><strong>EchoMind</strong><small>阶段 2 · 原生界面回放</small></header>
+<nav aria-label="选择设备"><button id="regular">常规屏 · 浅色</button><button id="compact">小屏 · 深色</button></nav>
+<article>
+<div id="stage"></div><div id="ticks"></div>
+<div aria-live="polite"><h1 id="title"></h1><p id="text"></p></div>
+<div class="row"><button id="back">← 上一步</button><button class="primary" id="next">下一步 →</button></div>
+</article>
+<select aria-label="跳转到指定步骤" id="jump"></select>
+<footer id="note"></footer>
+</aside>
+<figure><button id="nextScreen" aria-label="继续查看下一步"><img id="screen" alt="回放画面"></button></figure>
+</main>
+<script>
+const data=__CAPTURES__
+const tips=[
+'从阅读首页点「新建」。上方保留了第一阶段的出行样文，也可以单独体验同词不同义。',
+'系统将两句英文放入编辑框。确认内容后保存，留空的标题会从首句生成。',
+'材料被分为两句。点第一句里的 bank，原句会跟着进入确认页。',
+'这里的 river 提示 bank 是河岸。由你确认含义，不合适时可以自己填写。',
+'再点「选短语」，依次点 take 和 off，选“起飞”。两处收藏在原文中用下划线标出。',
+'把正文换成 The flight was delayed. 并保存。新版本不含此前两个表达，旧版本继续保留。',
+'第一次重启应用。生词本保留 bank 和 take off，各自标出 V1 来源。点短语下方的「回看原文」。',
+'即使当前已是 V2，这里仍定位到 V1 的第二句，标出当时选中的完整短语。',
+'进入复习，判断 take off 在飞机这一句中的意思。题目从本地词表选取不同义项。',
+'选“起飞”后显示确认过的本句含义和下次复习日期。可以再次回看出处。',
+'第二次重启应用。待复习由 2 项减为 1 项，已完成的短语不重复计入今天的任务。',
+'下一题故意把河边的 bank 选成“银行”。界面将首答与收藏时的“河岸”并列，保留待巩固记录。',
+'两项都已作答。今天待复习归零，答对与待巩固分别记录。可以切换设备，查看另一组真实操作截图。'
+]
+const $=id=>document.getElementById(id)
+let index=0,layout='regular'
+function draw(n){
+ index=(n+tips.length)%tips.length
+ const captures=data[layout]
+ $('stage').textContent=String(index+1).padStart(2,'0')+'  /  '+tips.length+'   ·   '+(index<5?'读与收藏':index<8?'版本和出处':'原句复习')
+ $('title').textContent=data.titles[index];$('text').textContent=tips[index]
+ $('screen').src=captures.images[index];$('screen').alt=data.titles[index]
+ $('jump').value=String(index)
+ $('back').disabled=!index;$('next').textContent=index===tips.length-1?'从头回放 ↻':'下一步 →'
+ for(const key of ['regular','compact'])$(key).setAttribute('aria-pressed',String(layout===key))
+ Array.from($('ticks').children).forEach((el,i)=>el.setAttribute('aria-pressed',String(i===index)))
+ $('note').textContent=captures.device+' · '+data.commit+'。点击画面或用方向键切换原始截图。回放不接受文字输入。'
+}
+data.titles.forEach((title,i)=>{
+ const b=document.createElement('button');b.textContent=i+1;b.title=title;b.setAttribute('aria-label',title);b.onclick=()=>draw(i);$('ticks').appendChild(b)
+ $('jump').add(new Option((i+1)+' · '+title,String(i)))
+})
+for(const key of ['regular','compact'])$(key).onclick=()=>{layout=key;draw(index)}
+$('jump').onchange=e=>draw(Number(e.target.value))
+$('back').onclick=()=>draw(index-1);$('next').onclick=$('nextScreen').onclick=()=>draw(index+1)
+document.addEventListener('keydown',e=>{if(e.target.tagName==='SELECT')return;if(e.key==='ArrowRight')draw(index+1);if(e.key==='ArrowLeft'&&index)draw(index-1)})
+draw(0)
+</script>
+</html>
