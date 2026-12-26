@@ -1,0 +1,226 @@
+import Foundation
+
+public struct Mark: Identifiable, Codable, Equatable, Sendable {
+    public let source: SourceAnchor
+    public let sense: Sense
+    public var id: SourceAnchor { source }
+}
+
+public struct Card: Identifiable, Equatable, Sendable {
+    public let sense: Sense
+    public let sources: [SourceAnchor]
+    public var id: String { sense.id }
+}
+
+public struct Attempt: Identifiable, Codable, Equatable, Sendable {
+    public let id: String
+    public let senseID: String
+    public let source: SourceAnchor
+    public let date: Date
+    public let next: Date
+    public let streak: Int
+    public let success: Bool
+    public let choice: String?
+}
+
+public struct Question: Identifiable, Equatable, Sendable {
+    public let mark: Mark
+    public let choices: [Sense]
+    public var id: String { mark.sense.id }
+    public var recall: Bool { choices.isEmpty }
+}
+
+public enum Answer: Sendable {
+    case choice(String)
+    case recall(Bool)
+}
+
+public struct Notebook: Codable, Equatable, Sendable {
+    private var schema = 1
+    public private(set) var versions: [Revision] = []
+    public private(set) var marks: [Mark] = []
+    public private(set) var attempts: [Attempt] = []
+
+    public init() {}
+
+    public var latest: [Revision] {
+        var seen = Set<String>()
+        return versions.reversed().filter { seen.insert($0.document).inserted }
+    }
+
+    public func history(_ document: String) -> [Revision] {
+        versions.reversed().filter { $0.document == document }
+    }
+
+    public func revision(_ id: String) -> Revision? { versions.last { $0.id == id } }
+
+    @discardableResult
+    public mutating func save(title: String, body: String, editing original: Revision? = nil,
+                              now: Date = Date()) throws -> Revision {
+        guard body.count <= 20_000 else { throw StudyError.tooLong }
+        guard body.range(of: #"\p{Latin}"#, options: .regularExpression) != nil else { throw StudyError.empty }
+        let input = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let name = input.isEmpty ? String(body.split(whereSeparator: \.isWhitespace)
+            .joined(separator: " ").prefix(32)) : input
+        if let base = original {
+            guard versions.last(where: { $0.document == base.document }) == base else { throw StudyError.stale }
+            guard name != base.title || !base.body.utf8.elementsEqual(body.utf8) else { throw StudyError.noChange }
+        }
+        let new = Revision(id: UUID().uuidString, document: original?.document ?? UUID().uuidString,
+                           number: (original?.number ?? 0) + 1, title: name, body: body, created: now)
+        versions.append(new)
+        return new
+    }
+
+    public var cards: [Card] {
+        let groups = Dictionary(grouping: marks, by: { $0.sense.id })
+        var used = Set<String>()
+        return marks.reversed().compactMap { mark in
+            guard used.insert(mark.sense.id).inserted, let group = groups[mark.sense.id] else { return nil }
+            return Card(sense: mark.sense, sources: group.reversed().map(\.source))
+        }
+    }
+
+    public func candidates(_ term: String, using dictionary: Reading) -> [Sense] {
+        var result = dictionary.lookup(term)
+        let key = Reading.normalize(term)
+        for mark in marks where Reading.normalize(mark.sense.term) == key {
+            if !result.contains(where: { $0.id == mark.sense.id }) { result.append(mark.sense) }
+        }
+        return result
+    }
+
+    public func at(_ source: SourceAnchor) -> Mark? { marks.first { $0.source == source } }
+
+    private mutating func put(_ sense: Sense, at source: SourceAnchor) throws {
+        guard revision(source.revision)?.resolves(source) == true,
+              Reading.normalize(source.selected) == Reading.normalize(sense.term) else { throw StudyError.stale }
+        if at(source)?.sense.id == sense.id { return }
+        marks.removeAll { $0.source == source }
+        marks.append(Mark(source: source, sense: sense))
+    }
+
+    public mutating func confirm(_ id: String, at source: SourceAnchor, using dictionary: Reading) throws {
+        guard let selected = candidates(source.selected, using: dictionary).first(where: { $0.id == id })
+        else { throw StudyError.meaning }
+        try put(selected, at: source)
+    }
+
+    public mutating func define(_ meaning: String, at source: SourceAnchor, using dictionary: Reading) throws {
+        let clean = meaning.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty, clean.count <= 100 else { throw StudyError.meaning }
+        let term = Reading.normalize(source.selected)
+        if let match = candidates(term, using: dictionary).first(where: { $0.meaning == clean }) {
+            try put(match, at: source)
+            return
+        }
+        try put(Sense(id: "personal." + UUID().uuidString, term: term,
+                      part: "自填", meaning: clean, clue: ""), at: source)
+    }
+
+    public mutating func unmark(_ source: SourceAnchor) {
+        marks.removeAll { $0.source == source }
+    }
+
+    public func due(on date: Date, calendar: Calendar = .current) -> [Card] {
+        let end = calendar.startOfDay(for: date)
+        var latest = [String: Attempt]()
+        for row in attempts { latest[row.senseID] = row }
+        let waiting = cards.filter { card in
+            guard let row = latest[card.id] else { return true }
+            return row.next <= end && !calendar.isDate(row.date, inSameDayAs: date)
+        }
+        return waiting.sorted { (latest[$0.id]?.next ?? .distantFuture) < (latest[$1.id]?.next ?? .distantFuture) }
+    }
+
+    public func question(for id: String, using dictionary: Reading, on date: Date,
+                         calendar: Calendar = .current) throws -> Question {
+        guard let card = due(on: date, calendar: calendar).first(where: { $0.id == id }),
+              let source = card.sources.first else { throw StudyError.recorded }
+        let options = dictionary.lookup(card.sense.term)
+        let qualified = options.contains(where: { $0.id == id }) && options.count > 1
+            && Set(options.map(\.meaning)).count == options.count
+        return Question(mark: Mark(source: source, sense: card.sense), choices: qualified ? options.shuffled() : [])
+    }
+
+    @discardableResult
+    public mutating func submit(_ answer: Answer, for question: Question, on date: Date,
+                                calendar: Calendar = .current) throws -> Attempt {
+        guard at(question.mark.source)?.sense.id == question.id else { throw StudyError.stale }
+        guard due(on: date, calendar: calendar).contains(where: { $0.id == question.id }) else {
+            throw StudyError.recorded
+        }
+        let success: Bool
+        let choice: String?
+        switch answer {
+        case .choice(let id):
+            guard question.choices.contains(where: { $0.id == id }) else { throw StudyError.meaning }
+            success = id == question.id
+            choice = id
+        case .recall(let known):
+            guard question.recall else { throw StudyError.meaning }
+            success = known
+            choice = nil
+        }
+        let previous = attempts.last { $0.senseID == question.id }?.streak ?? 0
+        let level = success ? min(previous + 1, 5) : 0
+        let days = [1,1,3,7,14,30][level]
+        guard let next = calendar.date(byAdding: .day, value: days, to: calendar.startOfDay(for: date))
+        else { throw StudyError.stale }
+        let row = Attempt(id: UUID().uuidString, senseID: question.id, source: question.mark.source,
+                          date: date, next: next, streak: level, success: success, choice: choice)
+        attempts.append(row)
+        return row
+    }
+
+    func validate() throws {
+        guard schema == 1, Set(versions.map(\.id)).count == versions.count,
+              Set(marks.map(\.source)).count == marks.count else { throw StudyError.damaged }
+        var counts = [String:Int]()
+        for v in versions {
+            counts[v.document, default: 0] += 1
+            guard counts[v.document] == v.number, !v.body.isEmpty else { throw StudyError.damaged }
+        }
+        var senses = [String:Sense]()
+        for mark in marks {
+            guard revision(mark.source.revision)?.resolves(mark.source) == true,
+                  Reading.normalize(mark.source.selected) == Reading.normalize(mark.sense.term),
+                  !mark.sense.meaning.isEmpty else { throw StudyError.damaged }
+            if let old = senses[mark.sense.id], old != mark.sense { throw StudyError.damaged }
+            senses[mark.sense.id] = mark.sense
+        }
+        for row in attempts {
+            guard revision(row.source.revision) != nil, row.next > row.date, (0...5).contains(row.streak)
+            else { throw StudyError.damaged }
+        }
+    }
+}
+
+/// Single-writer store. Publish a new state only after its atomic replacement succeeds.
+public struct NotebookFile: Sendable {
+    public let url: URL
+    public private(set) var book: Notebook
+    public init(url: URL) throws {
+        self.url = url
+        do {
+            let bytes = try Data(contentsOf: url)
+            book = try JSONDecoder().decode(Notebook.self, from: bytes)
+            try book.validate()
+        } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
+            book = Notebook()
+        } catch {
+            throw StudyError.damaged
+        }
+    }
+
+    @discardableResult
+    public mutating func update<T>(_ change: (inout Notebook) throws -> T) throws -> T {
+        var candidate = book
+        let output = try change(&candidate)
+        guard candidate != book else { return output }
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try JSONEncoder().encode(candidate).write(to: url, options: [.atomic])
+        book = candidate
+        return output
+    }
+}

@@ -22,12 +22,25 @@ public enum ReadingError: Error, Equatable {
 }
 
 /// UIKit uses UTF-16 offsets. Resolve only inside the exact source version and sentence.
-public struct SourceAnchor: Codable, Equatable, Sendable {
+public struct SourceAnchor: Codable, Hashable, Sendable {
     public let revision: String
     public let sentence: String
     public let snapshot: String
     public let start: Int
     public let count: Int
+
+    init(revision: String, sentence: String, text: String, span: NSRange) {
+        self.revision = revision
+        self.sentence = sentence
+        snapshot = text
+        start = span.location
+        count = span.length
+    }
+
+    public var selected: String {
+        guard let span = resolve(revision: revision, sentence: sentence, text: snapshot) else { return "" }
+        return String(snapshot[span])
+    }
 
     public init(revision: String, sentence: String, text: String, surface: String, occurrence: Int) throws {
         guard occurrence >= 0, !surface.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -85,15 +98,16 @@ public struct Reading: Sendable {
 
     public func lookup(_ term: String) -> [Sense] { index[Self.normalize(term)] ?? [] }
 
-    public init(data: Data) throws {
+    public init(data: Data, supplement: Data? = nil) throws {
         let input = try JSONDecoder().decode(Input.self, from: data)
+        let extra = try supplement.map { try JSONDecoder().decode([Sense].self, from: $0) } ?? []
         guard !input.examples.isEmpty, !input.entries.isEmpty,
               !Self.normalize(input.title).isEmpty, !Self.normalize(input.version).isEmpty
         else { throw ReadingError.invalidContent }
         var byID = [String: Sense]()
         var dictionary = [String: [Sense]]()
         var keys = [String]()
-        for sense in input.entries {
+        for sense in input.entries + extra {
             let key = Self.normalize(sense.term)
             guard !key.isEmpty, !sense.id.isEmpty, !Self.normalize(sense.meaning).isEmpty
             else { throw ReadingError.invalidContent }
