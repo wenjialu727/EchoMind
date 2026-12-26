@@ -53,7 +53,7 @@ struct LibraryView: View {
                         }
                     } else {
                         NavigationLink { ReaderScene(reading: session.sample) } label: {
-                            banner(heading:"TRAVEL  /  01", title:session.sample.title, note:"打开样文   ·   2 个表达  /  4 个语境")
+                            banner(heading:"TRAVEL  /  01", title:session.sample.title, note:"打开样文  ·  4 个语境")
                         }.buttonStyle(.plain).accessibilityIdentifier("home.sample")
                         Text("读自己的英文材料").font(.title3.bold())
                         VStack(alignment: .leading, spacing: 18) {
@@ -63,8 +63,6 @@ struct LibraryView: View {
                             Divider()
                             step("arrow.uturn.backward", "回到当时的原文", "即使改过文章，也能从复习题找回出处。")
                         }.cardSurface()
-                        Button("新建阅读材料") { creating = true }.buttonStyle(StudyButton())
-                            .accessibilityIdentifier("home.start")
                     }
                 }.padding(.horizontal,19).padding(.vertical,16)
             }
@@ -93,7 +91,10 @@ struct LibraryView: View {
             Text(note).font(.subheadline).foregroundStyle(.white.opacity(0.9))
         }.foregroundStyle(.white).padding(.leading,21).padding(.trailing,84).padding(.vertical,24)
             .frame(maxWidth:.infinity,minHeight:160,alignment:.leading)
-            .background { Landscape().accessibilityHidden(true) }
+            .background {
+                Landscape().overlay(LinearGradient(colors:[Ink.pine.opacity(0.58),.clear],
+                                                   startPoint:.leading,endPoint:.trailing)).accessibilityHidden(true)
+            }
             .clipShape(RoundedRectangle(cornerRadius:24))
     }
 

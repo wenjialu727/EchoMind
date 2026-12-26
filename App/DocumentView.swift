@@ -69,7 +69,7 @@ struct DocumentView: View {
                     Button {
                         start = nil; notice = nil; rangeMode.toggle()
                     } label: {
-                            Label(rangeMode ? "取消选择" : "选短语", systemImage:rangeMode ? "xmark" : "textformat")
+                            Label(rangeMode ? "取消选择" : "选短语", systemImage:rangeMode ? "xmark" : "link")
                             .font(.subheadline.bold()).padding(.vertical,10).padding(.horizontal,12)
                             .background(Color.accentColor.opacity(0.1),in:Capsule())
                     }.accessibilityIdentifier("reader.phrase")
@@ -106,15 +106,20 @@ struct DocumentView: View {
             else {
                 WordWrap {
                     ForEach(line.words) { w in
-                        let marked = marks.contains { $0.source.start < NSMaxRange(w.range)
-                            && $0.source.start + $0.source.count > w.range.location }
+                        let match = marks.last { $0.source.start <= w.range.location
+                            && $0.source.start + $0.source.count >= NSMaxRange(w.range) }
                         let active = start?.0 == line.id && start?.1 == w.id
                         Button {
-                            choose(line, word:w, version:version)
+                            if !rangeMode, let match {
+                                selection = ChosenSpan(source:match.source)
+                            } else {
+                                choose(line, word:w, version:version)
+                            }
                         } label: {
-                            Text(w.prefix + w.word + w.suffix).font(.system(.title3,design:.serif))
-                                .fontWeight(marked || active ? .bold : .regular)
-                                .underline(marked).foregroundStyle(marked ? Color.accentColor : Color.primary)
+                            (Text(w.prefix) + Text(w.word).underline(match != nil)
+                                .fontWeight(match != nil || active ? .bold : .regular)
+                                .foregroundColor(match != nil ? Color.accentColor : Color.primary) + Text(w.suffix))
+                                .font(.system(.title3,design:.serif))
                                 .fixedSize(horizontal:false,vertical:true)
                                 .padding(.horizontal,3).frame(minHeight:38)
                                 .background(active ? Color.accentColor.opacity(0.22) : .clear, in: RoundedRectangle(cornerRadius:7))

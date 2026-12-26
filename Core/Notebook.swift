@@ -54,14 +54,27 @@ public struct Notebook: Codable, Equatable, Sendable {
 
     public func revision(_ id: String) -> Revision? { versions.last { $0.id == id } }
 
+    private static func suggestedTitle(_ text: String) -> String {
+        let first = Sentence.split(text).first(where: { !$0.words.isEmpty })?.text ?? text
+        let parts = first.split(whereSeparator: \.isWhitespace)
+        let line = parts.joined(separator: " ")
+        if line.count <= 32 { return line }
+        var short = ""
+        for piece in parts {
+            let next = short.isEmpty ? String(piece) : short + " " + piece
+            if next.count > 31 { break }
+            short = next
+        }
+        return short.isEmpty ? "英文材料" : short + "…"
+    }
+
     @discardableResult
     public mutating func save(title: String, body: String, editing original: Revision? = nil,
                               now: Date = Date()) throws -> Revision {
         guard body.count <= 20_000 else { throw StudyError.tooLong }
         guard body.range(of: #"\p{Latin}"#, options: .regularExpression) != nil else { throw StudyError.empty }
         let input = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        let name = input.isEmpty ? String(body.split(whereSeparator: \.isWhitespace)
-            .joined(separator: " ").prefix(32)) : input
+        let name = input.isEmpty ? Self.suggestedTitle(body) : input
         if let base = original {
             guard versions.last(where: { $0.document == base.document }) == base else { throw StudyError.stale }
             guard name != base.title || !base.body.utf8.elementsEqual(body.utf8) else { throw StudyError.noChange }

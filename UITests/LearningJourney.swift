@@ -11,7 +11,7 @@ final class LearningJourney: XCTestCase {
     }
 
     override func tearDown() {
-        if testRun?.hasSucceeded == false {
+        if (testRun?.failureCount ?? 0) > 0 {
             capture("failure")
             add(XCTAttachment(string:app.debugDescription))
         }
@@ -112,5 +112,13 @@ final class LearningJourney: XCTestCase {
         press(app.tabBars.buttons["复习"])
         check("review.count","1")
         capture("20-progress")
+        button("review.start")
+        button("choice.bank.finance")
+        check("quiz.meaning","河岸")
+        check("quiz.picked","银行")
+        capture("21-correction")
+        button("quiz.done")
+        check("review.count","0")
+        capture("22-finished")
     }
 }

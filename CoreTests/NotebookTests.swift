@@ -53,6 +53,35 @@ final class NotebookTests: XCTestCase {
         XCTAssertEqual(two.number,2)
     }
 
+    func testTitleStopsAtFirstSentenceOrWholeWord() throws {
+        var b = Notebook()
+        XCTAssertEqual(try b.save(title:"",body:"We see the river bank. Planes take off now.").title,
+                       "We see the river bank.")
+        let long = try b.save(title:"",body:"A new library opens near the university campus.")
+        XCTAssertEqual(long.title,"A new library opens near the…")
+        XCTAssertEqual(try b.save(title:"",body:String(repeating:"x",count:50)).title,"英文材料")
+    }
+
+    func testAnswerIntervalFollowsLocalCalendarAndOneAnswerPerDay() throws {
+        var cal = Calendar(identifier:.gregorian)
+        cal.timeZone = try XCTUnwrap(TimeZone(secondsFromGMT:8*3600))
+        var b = Notebook()
+        let d = try lexicon
+        let v = try b.save(title:"",body:"A bank.")
+        let a = try v.sentences[0].select(in:v.id,from:1,to:1)
+        try b.confirm("river",at:a,using:d)
+        var today = try XCTUnwrap(cal.date(from:DateComponents(year:2026,month:12,day:31,hour:23,minute:59)))
+        for days in [1,3,7,14,30,30,1] {
+            let item = try b.question(for:"river",using:d,on:today,calendar:cal)
+            let correct = b.attempts.count < 6
+            let result = try b.submit(.choice(correct ? "river" : "money"),for:item,on:today,calendar:cal)
+            XCTAssertEqual(result.next,cal.date(byAdding:.day,value:days,to:cal.startOfDay(for:today)))
+            XCTAssertTrue(b.due(on:result.next.addingTimeInterval(-1),calendar:cal).isEmpty)
+            today = result.next
+        }
+        XCTAssertEqual(b.attempts.last?.streak,0)
+    }
+
     func testDistinctMeaningsMergeAndReplaceAtExactPosition() throws {
         var b = Notebook()
         let d = try lexicon

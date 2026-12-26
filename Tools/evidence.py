@@ -7,8 +7,13 @@ import json, re, subprocess, sys
 ROOT = Path(__file__).resolve().parents[1]
 SCENES = {"01-reader": "阅读样文", "sense-river": "bank · 河岸", "sense-money": "bank · 银行",
           "sense-plane": "take off · 起飞", "sense-jacket": "take off · 脱下"}
+JOURNEY = {"10-home": "01　阅读首页", "11-editor": "02　新建英文材料", "12-reading": "03　点词阅读",
+           "13-meaning": "04　确认本句义", "14-marked": "05　收藏单词和短语", "15-edited": "06　保存版本 V2",
+           "16-book": "07　重启查看生词本", "17-source": "08　回到 V1 的原句", "18-quiz": "09　原句辨义",
+           "19-answer": "10　核对结果", "20-progress": "11　重启核对进度",
+           "21-correction": "12　错答与订正", "22-finished": "13　查看完成记录"}
 INPUTS = ["Core", "CoreTests", "App", "AppTests", "UITests", "Resources", "project.yml",
-          "Tools/ios.sh", "Package.swift", ".github/workflows/ios.yml"]
+          "Tools/ios.sh", "Tools/narration.txt", "Package.swift", ".github/workflows/ios.yml"]
 
 
 def require(condition, message):
@@ -23,7 +28,8 @@ def inspect(run, layout, revision):
     require(lines[0] == revision and lines[-1].endswith(layout), f"Wrong {layout} build")
     require((folder / "EchoMind.xcodeproj/project.pbxproj").is_file(), "Missing project")
     tests = (data / "tests.log").read_text(encoding="utf-8")
-    for marker in ["testBundledReading", "testFourMeaningsAndReturn"]:
+    for marker in ["testBundledReading", "testFourMeaningsAndReturn", "testLearningJourney",
+                   "testExtendedVocabularyIsBundled"]:
         require(re.search(marker + r".*passed", tests), f"{layout} missing {marker}")
     require(re.search(r"\*\* TEST (?:EXECUTE )?SUCCEEDED \*\*", tests)
             and "No symbol named" not in tests, f"{layout} test failure")
@@ -31,9 +37,10 @@ def inspect(run, layout, revision):
         require("BUILD SUCCEEDED" in (data / "release.log").read_text(encoding="utf-8"), "Release failed")
     captures = data / "captures"
     found = {}
+    scenes = {**JOURNEY, **SCENES}
     for test in json.loads((captures / "manifest.json").read_text(encoding="utf-8")):
         for record in test["attachments"]:
-            for scene in SCENES:
+            for scene in scenes:
                 if not record["suggestedHumanReadableName"].startswith(scene + "_"):
                     continue
                 image = captures / record["exportedFileName"]
@@ -42,12 +49,14 @@ def inspect(run, layout, revision):
                         f"Invalid image for {scene}")
                 require(not record.get("isAssociatedWithFailure") and scene not in found, f"Review {scene}")
                 found[scene] = escape(image.relative_to(run).as_posix())
-    require(found.keys() == SCENES.keys(), f"{layout} missing {SCENES.keys() - found.keys()}")
+    require(found.keys() == scenes.keys(), f"{layout} missing {scenes.keys() - found.keys()}")
     device = escape(" · ".join(lines[1:]))
     print(device, len(found), "screens")
-    cards = "".join(f'<a href="{found[key]}"><img src="{found[key]}" alt="{label}">{label}</a>'
-                    for key, label in SCENES.items())
-    return f'<h2>{device}</h2><section>{cards}</section>'
+    def cards(items):
+        return "".join(f'<a href="{found[key]}"><img loading="lazy" src="{found[key]}" alt="{label}">{label}</a>'
+                       for key, label in items.items())
+    return (f'<h2>{device}</h2><section>{cards(JOURNEY)}</section>'
+            f'<details><summary>样文回归检查 · 5 张</summary><section>{cards(SCENES)}</section></details>')
 
 
 def main(run):
@@ -56,8 +65,10 @@ def main(run):
     require(re.fullmatch("[a-f0-9]{40}", revision), "Invalid revision")
     subprocess.run(["git", "diff", "--exit-code", "--stat", revision, "--", *INPUTS], cwd=ROOT, check=True)
     with ZipFile(simulator / "EchoMind-Simulator.zip") as app:
-        require({"EchoMind.app/EchoMind", "EchoMind.app/Starter.json"}.issubset(app.namelist())
+        require({"EchoMind.app/EchoMind", "EchoMind.app/Starter.json","EchoMind.app/Learning.json"}.issubset(app.namelist())
                 and app.testzip() is None, "Invalid simulator archive")
+        for name in ("Learning.json", "Starter.json"):
+            require(app.read("EchoMind.app/" + name) == (ROOT / "Resources" / name).read_bytes(), "Resource mismatch")
     sections = "".join(inspect(run, layout, revision) for layout in ("regular", "compact"))
     page = """<!DOCTYPE html><html lang="zh-CN"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>EchoMind · 模拟器实测</title>
@@ -67,7 +78,8 @@ h1{letter-spacing:-1px} h2{font-size:16px;margin:32px 0 14px} p{line-height:1.7;
 section{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(208px,100%),1fr));gap:18px}
 a{color:inherit;text-decoration:none;display:block;text-align:center;font-weight:600} a:hover{color:#06836d}
 img{width:100%;display:block;border-radius:18px;margin-bottom:12px;box-shadow:0 3px 12px #153e3410}
-</style><h1>EchoMind · 模拟器实测</h1><p>点选截图可查看原图。样文的四条释义均由人工标注。</p>"""
+summary{padding:18px 0;cursor:pointer}h2{border-top:1px solid #cddecf;padding-top:20px}
+</style><h1>EchoMind · 阶段 2 模拟器实测</h1><p>从新建材料到重启后核对进度。点选截图可查看原图。词表由人工编写。</p>"""
     (run / "index.html").write_text(page + f"<code>{revision}</code>" + sections + "</html>", encoding="utf-8")
     print("Verified", revision, run / "index.html")
 

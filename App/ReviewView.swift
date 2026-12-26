@@ -125,7 +125,7 @@ private struct QuizView: View {
                   systemImage:attempt.success ? "checkmark.circle.fill" : "arrow.clockwise.circle")
                 .font(.title3.bold()).foregroundStyle(.tint).accessibilityIdentifier("quiz.result")
             if let picked = question.choices.first(where: { $0.id == attempt.choice }), !attempt.success {
-                Text("你选择了 \(picked.meaning)").foregroundStyle(.secondary)
+                Text("你选择了 \(picked.meaning)").foregroundStyle(.secondary).accessibilityIdentifier("quiz.picked")
             }
             Text("收藏时的含义 · \(question.mark.sense.meaning)").font(.headline).accessibilityIdentifier("quiz.meaning")
             Text("下次复习  \(attempt.next.formatted(.dateTime.month().day()))").font(.subheadline).foregroundStyle(.secondary)
