@@ -5,8 +5,8 @@ on:
       host:
         description: Optional standard macOS image for both layouts
         type: choice
-        options: [split, macos-26, macos-15, macos-15-intel]
-        default: split
+        options: [macos-15, macos-26, macos-15-intel]
+        default: macos-15
   push:
     branches: [main]
     paths: ["Core/**", "CoreTests/**", "App/**", "Resources/**", "AppTests/**", "UITests/**", "Tools/ios.sh", "Tools/narration.txt", "project.yml", "Package.swift", ".github/workflows/ios.yml"]
@@ -18,16 +18,12 @@ jobs:
     concurrency:
       group: ios-${{ github.ref }}-${{ matrix.layout }}
       cancel-in-progress: true
-    runs-on: ${{ inputs.host && inputs.host != 'split' && inputs.host || matrix.host }}
+    runs-on: ${{ inputs.host || 'macos-15' }}
     timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - layout: regular
-            host: macos-26
-          - layout: compact
-            host: macos-15
+        layout: [regular, compact]
     env:
       LAYOUT: ${{ matrix.layout }}
     steps:

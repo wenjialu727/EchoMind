@@ -51,6 +51,8 @@ final class LearningJourney: XCTestCase {
         let paste = app.buttons["editor.paste"]
         if paste.exists && paste.isEnabled && paste.isHittable {
             paste.tap()
+            let pasted = XCTNSPredicateExpectation(predicate:NSPredicate(format:"value == %@",fixture),object:editor)
+            _ = XCTWaiter.wait(for:[pasted],timeout:4)
         }
         if (editor.value as? String) == fixture {
             print("PROBE INPUT clipboard verified")

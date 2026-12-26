@@ -51,18 +51,25 @@ if [ "$phase" = compile ]; then
   xcodebuild build-for-testing "${args[@]}" | tee build/compile.log | grep -E 'warning:|error:|SUCCEEDED|FAILED'
 elif [ "$phase" = test ]; then
   xcrun simctl bootstatus "$udid" -b
-  if [ "$LAYOUT" = compact ]; then
-    xcrun simctl ui "$udid" appearance dark
-  else
-    xcrun simctl ui "$udid" appearance light
+  appearance=light
+  if [ "$LAYOUT" = compact ]; then appearance=dark; fi
+  echo "Selecting appearance: $appearance"
+  if ! xcrun simctl ui "$udid" appearance "$appearance"; then
+    xcrun simctl bootstatus "$udid" -b
+    xcrun simctl ui "$udid" appearance "$appearance"
   fi
+  echo 'Setting screenshot clock'
   xcrun simctl status_bar "$udid" override --time '9:41' --batteryState charged --batteryLevel 100 || true
   # The synthetic speech is only staged into the UI host's test bundle, never the app target.
   tests=$(find build/DD/Build/Products/Debug-iphonesimulator -name EchoTests.xctest -type d -print -quit)
   if [ -n "$tests" ]; then
     say -r 145 -f Tools/narration.txt -o "$tests/Narration.aiff" || echo "Speech synthesis unavailable"
   fi
-  printf '%s' 'We see the river bank. Planes take off now.' | xcrun simctl pbcopy "$udid"
+  echo 'Preparing test clipboard'
+  if ! printf '%s' 'We see the river bank. Planes take off now.' | xcrun simctl pbcopy "$udid"; then
+    echo 'Clipboard staging unavailable, the input test can type the same two sentences.'
+  fi
+  echo 'Starting XCTest'
   run_tests() {
     xcodebuild test-without-building "${args[@]}" -parallel-testing-enabled NO \
       -resultBundlePath build/Tests.xcresult 2>&1 | tee build/tests.log
