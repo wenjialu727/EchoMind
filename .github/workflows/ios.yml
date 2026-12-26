@@ -1,6 +1,12 @@
 name: EchoMind iOS
 on:
   workflow_dispatch:
+    inputs:
+      host:
+        description: Optional standard macOS image for both layouts
+        type: choice
+        options: [split, macos-26, macos-15, macos-15-intel]
+        default: split
   push:
     branches: [main]
     paths: ["Core/**", "CoreTests/**", "App/**", "Resources/**", "AppTests/**", "UITests/**", "Tools/ios.sh", "project.yml", "Package.swift", ".github/workflows/ios.yml"]
@@ -12,12 +18,16 @@ concurrency:
 jobs:
   simulator:
     name: iPhone • ${{ matrix.layout }}
-    runs-on: macos-15
+    runs-on: ${{ inputs.host && inputs.host != 'split' && inputs.host || matrix.host }}
     timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        layout: [regular, compact]
+        include:
+          - layout: regular
+            host: macos-26
+          - layout: compact
+            host: macos-15-intel
     env:
       LAYOUT: ${{ matrix.layout }}
     steps:
