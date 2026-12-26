@@ -12,14 +12,14 @@ on:
     paths: ["Core/**", "CoreTests/**", "App/**", "Resources/**", "AppTests/**", "UITests/**", "Tools/ios.sh", "project.yml", "Package.swift", ".github/workflows/ios.yml"]
 permissions:
   contents: read
-concurrency:
-  group: ios-${{ github.ref }}
-  cancel-in-progress: true
 jobs:
   simulator:
     name: iPhone • ${{ matrix.layout }}
+    concurrency:
+      group: ios-${{ github.ref }}-${{ matrix.layout }}
+      cancel-in-progress: true
     runs-on: ${{ inputs.host && inputs.host != 'split' && inputs.host || matrix.host }}
-    timeout-minutes: 25
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
@@ -27,15 +27,22 @@ jobs:
           - layout: regular
             host: macos-26
           - layout: compact
-            host: macos-15-intel
+            host: macos-15
     env:
       LAYOUT: ${{ matrix.layout }}
     steps:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - name: Generate project and run tests
-        run: bash Tools/ios.sh
+      - name: Prepare simulator
+        run: bash Tools/ios.sh prepare
+      - name: Compile app and tests
+        run: bash Tools/ios.sh compile
+      - name: Check reading on iPhone
+        run: bash Tools/ios.sh test
+      - name: Build Release for simulator
+        if: matrix.layout == 'regular'
+        run: bash Tools/ios.sh release
       - name: Collect captures
         if: always()
         run: |
