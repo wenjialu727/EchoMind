@@ -9,7 +9,7 @@ on:
         default: split
   push:
     branches: [main]
-    paths: ["Core/**", "CoreTests/**", "App/**", "Resources/**", "AppTests/**", "UITests/**", "Tools/ios.sh", "project.yml", "Package.swift", ".github/workflows/ios.yml"]
+    paths: ["Core/**", "CoreTests/**", "App/**", "Resources/**", "AppTests/**", "UITests/**", "Tools/ios.sh", "Tools/narration.txt", "project.yml", "Package.swift", ".github/workflows/ios.yml"]
 permissions:
   contents: read
 jobs:

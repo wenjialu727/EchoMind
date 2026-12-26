@@ -1,7 +1,7 @@
 import SwiftUI
 import EchoCore
 
-private enum Ink {
+enum Ink {
     static let pine = Color(red: 0.04, green: 0.33, blue: 0.29)
     static let mint = Color(red: 0.73, green: 0.94, blue: 0.83)
     static let paper = Color(red: 0.96, green: 0.97, blue: 0.95)
@@ -71,6 +71,8 @@ struct ReaderScene: View {
             .padding(.horizontal, 19).padding(.top, 14).padding(.bottom, 24)
         }
         .background((scheme == .dark ? Color(uiColor: .systemGroupedBackground) : Ink.paper).ignoresSafeArea())
+        .toolbar(.visible, for: .navigationBar)
+        .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $selected) { line in
             SenseSheet(line: line, senses: reading.lookup(line.marked), accent: accent)
                 .presentationDetents([.medium, .large]).presentationDragIndicator(.visible)
@@ -121,7 +123,7 @@ private struct SenseSheet: View {
     }
 }
 
-private struct Landscape: View {
+struct Landscape: View {
     var body: some View {
         GeometryReader { geometry in
             let w = geometry.size.width

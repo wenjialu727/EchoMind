@@ -3,38 +3,122 @@ import EchoCore
 
 @main
 struct EchoMindApp: App {
-    var body: some Scene {
-        WindowGroup {
-            ReaderRoot()
+    var body: some Scene { WindowGroup { ReaderRoot() } }
+}
+
+@MainActor
+final class StudySession: ObservableObject {
+    let sample: Reading
+    let dictionary: Reading
+    @Published private var file: NotebookFile
+    var book: Notebook { file.book }
+
+    init(sample: Reading, dictionary: Reading, file: NotebookFile) {
+        self.sample = sample
+        self.dictionary = dictionary
+        self.file = file
+    }
+
+    @discardableResult
+    func change<T>(_ update: (inout Notebook) throws -> T) throws -> T {
+        try file.update(update)
+    }
+
+    nonisolated static func load() throws -> (Reading, Reading, NotebookFile) {
+        func resource(_ name: String) throws -> Data {
+            guard let url = Bundle.main.url(forResource: name, withExtension: "json")
+            else { throw ReadingError.invalidContent }
+            return try Data(contentsOf: url)
         }
+        var fileName = "study-v1.json"
+        #if DEBUG
+        if let name = ProcessInfo.processInfo.environment["ECHO_TEST_ID"], let uuid = UUID(uuidString: name) {
+            fileName = "test-" + uuid.uuidString + ".json"
+        }
+        #endif
+        let base = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
+                                                appropriateFor: nil, create: true)
+        let bytes = try resource("Starter")
+        return try (Reading(data: bytes), Reading(data: bytes, supplement: resource("Learning")),
+                    NotebookFile(url: base.appendingPathComponent(fileName)))
     }
 }
 
 private struct ReaderRoot: View {
-    @State private var reading: Reading?
-    @State private var failed = false
+    @State private var session: StudySession?
+    @State private var failure: String?
+    @State private var reload = 0
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         Group {
-            if let reading {
-                ReaderScene(reading: reading)
-            } else if failed {
-                ContentUnavailableView("样文未能读取", systemImage: "book.closed",
-                                       description: Text("请检查安装包中的本地词条与阅读材料。"))
+            if let session {
+                TabView {
+                    LibraryView().tabItem { Label("阅读", systemImage: "book.fill") }
+                    VocabularyView().tabItem { Label("生词本", systemImage: "bookmark.fill") }
+                    ReviewView().tabItem { Label("复习", systemImage: "rectangle.stack.fill") }
+                }
+                .environmentObject(session)
+                .accentColor(scheme == .dark ? Ink.mint : Ink.pine)
+                .tint(scheme == .dark ? Ink.mint : Ink.pine)
+            } else if let failure {
+                ContentUnavailableView {
+                    Label("学习资料暂时无法打开", systemImage: "book.closed")
+                } description: {
+                    Text(failure)
+                } actions: {
+                    Button("重试") { self.failure = nil; reload += 1 }
+                }
             } else {
-                ProgressView("正在打开样文")
+                ProgressView("正在打开本地材料")
             }
         }
-        .task {
-            guard reading == nil else { return }
+        .task(id: reload) {
+            guard session == nil else { return }
             do {
-                guard let url = Bundle.main.url(forResource: "Starter", withExtension: "json")
-                else { throw ReadingError.invalidContent }
-                let loaded = try await Task.detached(priority: .userInitiated) {
-                    try Reading(data: Data(contentsOf: url))
+                let (sample, dictionary, file) = try await Task.detached(priority: .userInitiated) {
+                    try StudySession.load()
                 }.value
-                if !Task.isCancelled { reading = loaded }
-            } catch { failed = true }
+                if !Task.isCancelled { session = StudySession(sample: sample, dictionary: dictionary, file: file) }
+            } catch { failure = error.localizedDescription }
         }
+    }
+}
+
+struct StudyButton: ButtonStyle {
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.isEnabled) private var enabled
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.font(.headline).frame(maxWidth: .infinity).padding(.vertical, 15)
+            .foregroundStyle(scheme == .dark ? Ink.pine : .white)
+            .background(scheme == .dark ? Ink.mint : Ink.pine, in: RoundedRectangle(cornerRadius: 16))
+            .opacity(enabled ? (configuration.isPressed ? 0.72 : 1) : 0.4)
+    }
+}
+
+extension View {
+    func cardSurface() -> some View {
+        self.padding(17).frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 19))
+    }
+    func problem(_ message: Binding<String?>) -> some View {
+        self.alert("暂时无法完成", isPresented: Binding(get: { message.wrappedValue != nil }, set: {
+            if !$0 { message.wrappedValue = nil }
+        })) { Button("知道了", role: .cancel) {} } message: { Text(message.wrappedValue ?? "") }
+    }
+}
+
+struct Highlight: View {
+    let source: SourceAnchor
+    @Environment(\.colorScheme) private var mode
+    var body: some View {
+        let text = source.snapshot
+        if let r = source.resolve(revision: source.revision, sentence: source.sentence, text: text) {
+            (Text(String(text[..<r.lowerBound])) +
+             Text(String(text[r])).bold().underline().foregroundColor(mode == .dark ? Ink.mint : Ink.pine) +
+             Text(String(text[r.upperBound...])))
+                .font(.system(.title3, design: .serif)).lineSpacing(4)
+                .fixedSize(horizontal: false, vertical: true)
+        } else { Text(text) }
     }
 }

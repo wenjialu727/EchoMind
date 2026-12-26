@@ -57,6 +57,12 @@ elif [ "$phase" = test ]; then
     xcrun simctl ui "$udid" appearance light
   fi
   xcrun simctl status_bar "$udid" override --time '9:41' --batteryState charged --batteryLevel 100 || true
+  # The synthetic speech is only staged into the UI host's test bundle, never the app target.
+  tests=$(find build/DD/Build/Products/Debug-iphonesimulator -name EchoTests.xctest -type d -print -quit)
+  if [ -n "$tests" ]; then
+    say -r 145 -f Tools/narration.txt -o "$tests/Narration.aiff" || echo "Speech synthesis unavailable"
+  fi
+  printf '%s' 'We see the river bank. Planes take off now.' | xcrun simctl pbcopy "$udid"
   run_tests() {
     xcodebuild test-without-building "${args[@]}" -parallel-testing-enabled NO \
       -resultBundlePath build/Tests.xcresult 2>&1 | tee build/tests.log
@@ -64,13 +70,14 @@ elif [ "$phase" = test ]; then
   if ! run_tests; then
     # Retry once only if the accessibility daemon failed before UI assertions.
     grep -q 'Timed out waiting for AX loaded notification' build/tests.log || exit 1
-    if grep -q 'testFourMeaningsAndReturn.*started' build/tests.log; then exit 1; fi
+    if grep -Eq '(testFourMeaningsAndReturn|testLearningJourney).*started' build/tests.log; then exit 1; fi
     mv build/tests.log build/ax-initial.log
     mv build/Tests.xcresult build/Initial.xcresult
     run_tests
   fi
   grep -q 'testBundledReading.*passed' build/tests.log
   grep -q 'testFourMeaningsAndReturn.*passed' build/tests.log
+  grep -q 'testLearningJourney.*passed' build/tests.log
   if grep -q 'No symbol named' build/tests.log; then exit 1; fi
 elif [ "$phase" = release ]; then
   if [ "$LAYOUT" != regular ]; then exit 0; fi

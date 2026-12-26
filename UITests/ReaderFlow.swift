@@ -11,7 +11,10 @@ final class ReaderFlow: XCTestCase {
     func testFourMeaningsAndReturn() {
         continueAfterFailure = false
         let app = XCUIApplication()
+        app.launchEnvironment["ECHO_TEST_ID"] = UUID().uuidString
         app.launch()
+        XCTAssertTrue(app.buttons["home.sample"].waitForExistence(timeout: 18))
+        app.buttons["home.sample"].tap()
         XCTAssertTrue(app.buttons["line.river"].waitForExistence(timeout: 12))
         capture(app, "01-reader")
         for (line, sense, meaning) in [("river","bank.shore","河岸"),("money","bank.finance","银行"),
