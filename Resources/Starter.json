@@ -1,0 +1,16 @@
+{
+  "title": "出发去机场",
+  "version": "airport.v1",
+  "entries": [
+    {"id":"bank.shore","term":"bank","part":"n.","meaning":"河岸","clue":"river 限定了地点，along 表示沿着河岸行走。"},
+    {"id":"bank.finance","term":"bank","part":"n.","meaning":"银行","clue":"exchange some money 表明这里提供货币兑换服务。"},
+    {"id":"take-off.flight","term":"take off","part":"v.","meaning":"起飞","clue":"动作的主语是 plane，at noon 交代起飞时间。"},
+    {"id":"take-off.remove","term":"take off","part":"v.","meaning":"脱下","clue":"动作的对象是 jacket，过安检时需要脱下外套。"}
+  ],
+  "examples": [
+    {"id":"river","text":"We walked along the river bank before breakfast.","sense":"bank.shore","surface":"bank","occurrence":0},
+    {"id":"money","text":"I stopped at the bank to exchange some money.","sense":"bank.finance","surface":"bank","occurrence":0},
+    {"id":"plane","text":"Our plane will take off at noon.","sense":"take-off.flight","surface":"take off","occurrence":0},
+    {"id":"jacket","text":"Please take off your jacket at security.","sense":"take-off.remove","surface":"take off","occurrence":0}
+  ]
+}

@@ -1,0 +1,52 @@
+name: EchoMind iOS
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["Core/**", "CoreTests/**", "App/**", "Resources/**", "AppTests/**", "UITests/**", "Tools/ios.sh", "project.yml", "Package.swift", ".github/workflows/ios.yml"]
+permissions:
+  contents: read
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  simulator:
+    name: iPhone • ${{ matrix.layout }}
+    runs-on: macos-15
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        layout: [regular, compact]
+    env:
+      LAYOUT: ${{ matrix.layout }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Generate project and run tests
+        run: bash Tools/ios.sh
+      - name: Collect captures
+        if: always()
+        run: |
+          if [ -d build/Tests.xcresult ]; then
+            xcrun xcresulttool export attachments --path build/Tests.xcresult --output-path build/captures
+          fi
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: Evidence-${{ matrix.layout }}
+          retention-days: 2
+          path: |
+            build/*.txt
+            build/*.log
+            build/captures
+            EchoMind.xcodeproj
+      - uses: actions/upload-artifact@v5
+        if: success() && matrix.layout == 'regular'
+        with:
+          name: Simulator
+          retention-days: 2
+          path: |
+            build/EchoMind-Simulator.zip
+            build/revision.txt

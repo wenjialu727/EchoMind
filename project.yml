@@ -1,0 +1,55 @@
+name: EchoMind
+options:
+  bundleIdPrefix: app.echomind
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    GENERATE_INFOPLIST_FILE: YES
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    TARGETED_DEVICE_FAMILY: "1"
+    DEVELOPMENT_LANGUAGE: zh-Hans
+targets:
+  EchoCore:
+    platform: iOS
+    type: framework
+    sources: [Core]
+    settings:
+      base:
+        SKIP_INSTALL: YES
+  EchoMind:
+    platform: iOS
+    type: application
+    sources: [App, Resources]
+    dependencies:
+      - target: EchoCore
+    settings:
+      base:
+        INFOPLIST_KEY_CFBundleDisplayName: EchoMind
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+  EchoTests:
+    platform: iOS
+    type: bundle.unit-test
+    sources: [CoreTests, AppTests]
+    dependencies:
+      - target: EchoCore
+      - target: EchoMind
+  EchoUITests:
+    platform: iOS
+    type: bundle.ui-testing
+    sources: [UITests]
+    dependencies:
+      - target: EchoMind
+schemes:
+  EchoMind:
+    build:
+      targets:
+        EchoMind: all
+    test:
+      targets: [EchoTests, EchoUITests]
