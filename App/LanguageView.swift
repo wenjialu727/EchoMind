@@ -212,13 +212,12 @@ struct ContextPanel: View {
                 let result = try await ContextClient.fetch(input,address:address,options:options)
                 guard !Task.isCancelled, requestID == token else { return }
                 reply = result
+            } catch is CancellationError {
+                if requestID == token { requestID = nil }
+                return
             } catch {
                 guard !Task.isCancelled, requestID == token else { return }
-                if input.term == nil, (error as? ContextFailure) == .unavailable {
-                    failure = "暂时连不上语言服务。请检查服务地址，或关闭后继续阅读。"
-                } else {
-                    failure = error.localizedDescription
-                }
+                failure = (error as? ContextFailure ?? .invalidResponse).message(for:input)
             }
             requestID = nil
         }

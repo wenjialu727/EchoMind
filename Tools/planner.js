@@ -27,7 +27,7 @@ function dashboard(){
    '<p>待巩固 '+a.weak+' 项 · 已练 '+a.practiced+' 次</p><small>今日首答待巩固的词中，已有 '+a.corrected+' 项加练通过（含提示）。</small>'+
    (a.weak?practice('weak','错词巩固'):'')+(a.canRecap?practice('today','今日回顾'):'')+
    (a.canSpell?practice('spelling','拼写加练'):'')+
-   '<small>加练不改变首答或复习日期。每轮至多 30 项。</small>')+
+   '<small>加练保留已完成的首答和日期。提前看到答案会影响当天独立判定。</small>')+
    card('<h2>观察跨日排程</h2><p>仅供临时试用。推进一天后，到期任务排在新学之前。</p>'+btn('tomorrow','模拟次日')+
    '<p><small>只推进本次试用时钟。关闭试用后清空记录，不改变系统时间。</small></p>')
 }
@@ -69,7 +69,7 @@ async function browse(kind,query='',start=0){
 }
 function lessonView(){
  const q=db.lesson,sense=q.item.sense,spell=q.format==='spelling'
- const prompt=spell?'<p>'+esc(sense.part)+' '+esc(db.spellingMeaning)+'</p>'+(db.spellingPrompt?'<p id="spellPrompt" class="eng">'+esc(db.spellingPrompt)+'</p>':''):
+ const prompt=spell?'<p>'+esc(sense.part)+' '+esc(db.spellingMeaning)+'</p>'+(db.spellingPrompt?'<p id="spellPrompt" class="eng">'+esc(db.spellingPrompt)+'</p>':db.spellingGuide?'<p id="spellGuide">'+esc(db.spellingGuide)+'</p>':''):
    '<h1 class="word">'+esc(sense.term)+'</h1>'+(db.sound?'<small>/'+esc(db.sound)+'/</small>':'')+
    (db.focus?quote(db.focus):'<p class="eng">'+esc(db.example)+'</p>')
  let controls=''
@@ -85,7 +85,7 @@ function lessonView(){
   controls+=row((db.hint?'<p class="panel">提示 · '+esc(db.hint)+'</p>':btn('reveal','查看提示'))+btn('giveUp','不会，查看答案'))
  }
  $('page').innerHTML=heading(formats[q.format],db.label+(q.drill?'　/　自由加练':'　/　正式学习')+(db.batch?' · '+db.batch:''))+card(prompt+'<hr>'+controls)
- $('side').innerHTML=card('<h2>'+(q.drill?'不影响计划':'自动保存学习进度')+'</h2><p>'+(q.drill?'加练不改变正式作答。':'退出后可接着上次的题。查看提示后答对会安排次日再练。')+'</p>'+btn('quiz','退出本轮'))
+ $('side').innerHTML=card('<h2>'+(q.drill?'自由加练':'自动保存学习进度')+'</h2><p>'+(q.drill?'保留已完成的首答。看过待答题的答案后，今天再答不计独立。':'退出后可接着上次的题。查看提示后答对会安排次日再练。')+'</p>'+btn('quiz','退出本轮'))
  if(!spell&&db.originDocument)sourceMedia(db.originDocument,false)
  if($('spell')){
    const input=$('spell'),submit=document.querySelector('button[data-a=spell]')

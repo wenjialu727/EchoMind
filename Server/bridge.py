@@ -346,6 +346,8 @@ def server(bridge, port=8765):
                 answer = encode(bridge.handle(json.loads(self.rfile.read(size))))
             except (ValueError, TypeError, RecursionError):
                 return self.send_error(422)
+            except TimeoutError:
+                return self.send_error(504)
             except (RuntimeError, OSError, KeyError, IndexError, http.client.HTTPException):
                 return self.send_error(503)
             self.send_response(200)

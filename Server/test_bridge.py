@@ -175,9 +175,14 @@ class BridgeTests(unittest.TestCase):
                     send(data,Origin="https://unrelated.example")
                 with self.assertRaisesRegex(RuntimeError,"422"):
                     send({**data,"fullText":"unrequested"})
-                with patch.object(Fixed,'__call__',side_effect=TimeoutError):
-                    with self.assertRaisesRegex(RuntimeError,"503"):
+                with patch.object(Fixed,'__call__',return_value="{}"):
+                    with self.assertRaisesRegex(RuntimeError,"422"):
                         send(data)
+                for cause, status in [(TimeoutError, "504"), (ConnectionError, "503")]:
+                    with patch.object(Fixed,'__call__',side_effect=cause):
+                        with self.assertRaisesRegex(RuntimeError,status):
+                            send(data)
+                self.assertEqual(send(data)["choice"],"bank.shore")
             finally:
                 httpd.shutdown()
                 worker.join()

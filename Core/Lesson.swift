@@ -179,8 +179,19 @@ extension Notebook {
         }
     }
 
-    public func practice(_ item: StudyItem, kind: Drill, using reading: Reading, on date: Date) -> Lesson {
-        Lesson(item:item,using:reading,date:date,drill:kind,spell:kind == .spelling)
+    /// Commit just the prompt that is about to be displayed, never an entire
+    /// batch. Opening a drill does not count as an exercise or a formal answer.
+    public mutating func practice(_ item: StudyItem, kind: Drill, using reading: Reading, on date: Date,
+                                  calendar: Calendar = .current) -> Lesson {
+        let lesson = Lesson(item:item,using:reading,date:date,drill:kind,spell:kind == .spelling)
+        // An already completed item cannot be formally tested again today.
+        if let last = attempts.last(where:{ $0.senseID == item.id }),
+           last.next > calendar.startOfDay(for:date) || calendar.isDate(last.date,inSameDayAs:date) {
+            return lesson
+        }
+        if study == nil { study = StudyState() }
+        study?.rememberDisplay(lesson)
+        return lesson
     }
 
     public func practiceBatch(_ kind: Drill, using reading: Reading, on date: Date, page: Int = 0,
@@ -191,18 +202,27 @@ extension Notebook {
     /// Persist the actual question and shuffled options before presenting them.
     public mutating func begin(using reading: Reading, on date: Date, calendar: Calendar = .current) throws -> Lesson {
         let daily = agenda(using:reading.catalog,on:date,calendar:calendar)
-        if daily.resumed, let saved = study?.pending { return saved }
-        guard let head = daily.queue.first else { throw PlanError.empty }
-        var lesson = Lesson(item:head,using:reading,date:date,drill:nil,spell:plan?.spelling == true)
-        if study == nil { study = StudyState() }
-        study?.discardPending()
-        if study?.answerWasVisible(for:lesson,calendar:calendar) == true { lesson.restoreReveal() }
-        if let helped = study?.helpDay, calendar.isDate(helped,inSameDayAs:date),
-           study?.assisted?.contains(head.id) == true {
-            lesson.restoreHelp()
+        var lesson: Lesson
+        if daily.resumed, let saved = study?.pending {
+            lesson = saved
+        } else {
+            guard let head = daily.queue.first else { throw PlanError.empty }
+            lesson = Lesson(item:head,using:reading,date:date,drill:nil,spell:plan?.spelling == true)
+            if study == nil { study = StudyState() }
+            study?.discardPending()
         }
+        applyExposure(to:&lesson,calendar:calendar)
         study?.pending = lesson
         return lesson
+    }
+
+    private mutating func applyExposure(to lesson: inout Lesson, calendar: Calendar) {
+        guard lesson.canGiveUp else { return }
+        if study?.answerWasVisible(for:lesson,calendar:calendar) == true { lesson.restoreReveal() }
+        if let helped = study?.helpDay, calendar.isDate(helped,inSameDayAs:lesson.date),
+           study?.assisted?.contains(lesson.item.id) == true {
+            lesson.restoreHelp()
+        }
     }
 
     public mutating func help(_ lesson: Lesson, on date: Date, calendar: Calendar = .current) throws -> Lesson {
@@ -210,16 +230,16 @@ extension Notebook {
               lesson.drill != nil || study?.pending == lesson else { throw PlanError.changed }
         var changed = lesson
         changed.showHelp()
-        if lesson.drill == nil {
-            if changed.hinted {
-                if study?.helpDay.map({ calendar.isDate($0,inSameDayAs:date) }) != true {
-                    study?.helpDay = date
-                    study?.assisted = []
-                }
-                study?.assisted?.insert(lesson.item.id)
+        if changed.hinted {
+            if study?.helpDay.map({ calendar.isDate($0,inSameDayAs:date) }) != true {
+                study?.helpDay = date
+                study?.assisted = []
             }
-            study?.pending = changed
+            study?.assisted?.insert(lesson.item.id)
+        } else if lesson.drill != nil && changed.revealed {
+            study?.rememberDisplay(changed)
         }
+        if lesson.drill == nil { study?.pending = changed }
         return changed
     }
 
@@ -276,8 +296,12 @@ extension Notebook {
                                             hinted:lesson.hinted,format:lesson.format,attemptID:last?.id,gaveUp:gaveUp))
             return StudyResult(success:success,picked:picked,attempt:nil,gaveUp:gaveUp)
         }
-        let detail = StudyDetail(sense:sense,format:lesson.format,rating:rating,hinted:lesson.hinted,typed:typed,
-                                 gaveUp:gaveUp,answerSeen:lesson.answerSeen ? true : nil)
+        // A caller may keep a pending question while practicing. Recheck the
+        // exposure at grading even when begin() wasn't called to resume it.
+        var graded = lesson
+        applyExposure(to:&graded,calendar:calendar)
+        let detail = StudyDetail(sense:sense,format:lesson.format,rating:rating,hinted:graded.hinted,typed:typed,
+                                 gaveUp:gaveUp,answerSeen:graded.answerSeen ? true : nil)
         let row = try record(senseID:item.id,source:item.source,success:success,choice:choice,detail:detail,
                              date:date,calendar:calendar)
         study?.pending = nil

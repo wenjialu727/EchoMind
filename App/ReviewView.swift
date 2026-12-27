@@ -129,7 +129,7 @@ struct ReviewView: View {
                 drillButton(.spelling,"keyboard",enabled:true)
                 }
             }
-            Text("加练不改变首答和复习日期。今日首答待巩固的项目中，\(agenda.corrected) 项曾在加练中通过（含提示）。")
+            Text("加练不改已完成的首答和日期。今天看过答案的待答题不计独立答对。今日待巩固项中，\(agenda.corrected) 项已在加练中通过（含提示）。")
                 .font(.caption).foregroundStyle(Ink.secondaryText)
         }
     }
@@ -236,7 +236,8 @@ struct ReviewView: View {
                 if let item {
                     let pool = session.book.practiceItems(drill,using:dictionary,on:date)
                     guard let active = pool.first(where:{ $0.id == item.id }) else { throw PlanError.changed }
-                    round = StudyRound(first:session.book.practice(active,kind:drill,using:dictionary,on:date))
+                    let lesson = try session.change { $0.practice(active,kind:drill,using:dictionary,on:date) }
+                    round = StudyRound(first:lesson)
                     return
                 }
                 let batch = session.book.practiceBatch(drill,using:dictionary,on:date,page:page ?? 0)
@@ -245,7 +246,8 @@ struct ReviewView: View {
                     return
                 }
                 guard let first = batch.items.first else { throw PlanError.empty }
-                round = StudyRound(first:session.book.practice(first,kind:drill,using:dictionary,on:date),batch:batch)
+                let lesson = try session.change { $0.practice(first,kind:drill,using:dictionary,on:date) }
+                round = StudyRound(first:lesson,batch:batch)
             } else {
                 let lesson = try session.change { try $0.begin(using:dictionary,on:date) }
                 round = StudyRound(first:lesson)

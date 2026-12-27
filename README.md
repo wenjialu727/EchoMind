@@ -86,3 +86,9 @@ python Tools/evidence.py build/run-RUN_ID
 ### 独立词库试验
 
 可选执行 `python Tools/dictionary_probe.py <原始CSV路径>`，接受 [ECDICT](https://github.com/skywind3000/ECDICT) 格式的文件。建立临时 SQLite 索引、检查查询并清除临时索引，仅保留 `build/dictionary.json`。这是早期 SQLite 容量实验。正式应用使用只读二分索引，原始 CSV 与生成索引均不写入 Git。
+
+## 0.8.2 局部复验
+
+在已解压、带资源的工程目录运行 `bash Tools/ios.sh offline` 会合成测试用音频，并排除依赖外部公共服务的词典探针。直接在 Xcode 中运行不需要测试音频。直接选择 Test 若缺少音频会明确跳过依赖该素材的测试。只查本次改动，可运行 `ECHO_TEST_SCOPE=polish bash Tools/ios.sh offline`。
+
+复验单个案例时，先收藏样文的河岸一义，进入正式题退出，在拼写加练看到河岸后退出并重开，再做同一原句辨义。答对会显示「揭晓后答对」。参考 `ExposureTests`、`TeachingTests`、`SpellingGuideTests`、`ContextFailureTests` 和 `PlanJourney.testPracticeExposure`。

@@ -1,5 +1,6 @@
 """Temporary on-device workflow mirror for Windows. Run python Tools/trial.py --test or open the trial."""
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.client import HTTPException
 from pathlib import Path
 from contextlib import ExitStack
 from threading import Lock
@@ -196,6 +197,18 @@ def recognize(encoded):
     return text
 
 
+def context_error(error, request):
+    if isinstance(error, TimeoutError):
+        note = "本机模型响应超时。"
+    elif isinstance(error, (ValueError, TypeError, RecursionError)):
+        note = "这次没有得到可靠结果。"
+    else:
+        note = "本机语言服务暂时不可用。"
+    if isinstance(request, dict) and request.get("mode") == "translate":
+        return note + "可稍后重试，或继续阅读。"
+    return note + "可手选释义或填写本句义。"
+
+
 def serve(child, resources):
     ai = None
     swift_lock, ai_lock, ocr_lock, media_lock = Lock(), Lock(), Lock(), Lock()
@@ -222,8 +235,8 @@ def serve(child, resources):
                 if ai is None:
                     ai = resources.enter_context(local_model())
                 return ai.handle(command["input"])
-            except (RuntimeError, ValueError, OSError, KeyError, TypeError):
-                return {"error":"本机模型不可用或结果无法核实，请手选词义。"}
+            except (RuntimeError, ValueError, OSError, KeyError, TypeError, IndexError, HTTPException) as error:
+                return {"error":context_error(error, command.get("input"))}
             finally:
                 ai_lock.release()
         if command["action"] == "ocr":

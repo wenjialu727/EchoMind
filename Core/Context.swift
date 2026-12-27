@@ -27,9 +27,19 @@ public struct ContextRequest: Codable, Equatable, Sendable {
 public enum ContextFailure: String, LocalizedError {
     case invalidURL = "请使用 HTTPS 服务地址，或本机回环地址。"
     case tooLong = "单句最多 500 字，选词最多 72 字。请缩短后再试。"
-    case invalidResponse = "没有得到可靠的结果，请手动判断或稍后重试。"
-    case unavailable = "暂时连不上语言服务。可检查服务地址，或继续离线阅读和手选释义。"
+    case invalidResponse = "这次没有得到可靠结果。"
+    case timedOut = "语言服务响应超时。"
+    case serviceUnavailable = "语言服务暂时不可用。"
+    case unavailable = "暂时连不上语言服务。请检查服务地址或网络。"
     public var errorDescription: String? { rawValue }
+
+    public func message(for request: ContextRequest) -> String {
+        switch self {
+        case .invalidURL, .tooLong: return rawValue
+        default:
+            return rawValue + (request.term == nil ? "可稍后重试，或关闭后继续阅读。" : "可手选释义或填写本句义。")
+        }
+    }
 }
 
 public struct ContextReply: Decodable, Sendable {
@@ -102,6 +112,26 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
 public enum ContextClient {
     public static let local = "http://127.0.0.1:8765"
 
+    // The bridge rejects malformed requests and unreliable model output with 422.
+    // Never use a non-success payload as a suggestion, even when it looks valid.
+    static func checkStatus(_ status: Int) throws {
+        switch status {
+        case 200: return
+        case 422: throw ContextFailure.invalidResponse
+        case 408, 504: throw ContextFailure.timedOut
+        default: throw ContextFailure.serviceUnavailable
+        }
+    }
+
+    static func transportError(_ error: Error) -> Error {
+        if error is CancellationError { return error }
+        switch (error as? URLError)?.code {
+        case .cancelled: return CancellationError()
+        case .timedOut: return ContextFailure.timedOut
+        default: return ContextFailure.unavailable
+        }
+    }
+
     public static func endpoint(_ address: String) throws -> URL {
         guard let parts = URLComponents(string:address), let host = parts.host, !host.isEmpty,
               parts.query == nil, parts.fragment == nil, parts.user == nil, parts.password == nil,
@@ -128,13 +158,18 @@ public enum ContextClient {
         config.timeoutIntervalForResource = onHost ? 118 : 48
         let session = URLSession(configuration:config,delegate:NoRedirect(),delegateQueue:nil)
         defer { session.invalidateAndCancel() }
+        try Task.checkCancellation()
+        let data: Data
+        let response: URLResponse
         do {
+            (data,response) = try await session.data(for:outgoing)
+        } catch {
             try Task.checkCancellation()
-            let (data,response) = try await session.data(for:outgoing)
-            try Task.checkCancellation()
-            guard let http = response as? HTTPURLResponse, http.statusCode == 200 else { throw ContextFailure.unavailable }
-            return try ContextReply.checked(data,for:request,options:options)
-        } catch let failure as ContextFailure { throw failure }
-        catch { throw ContextFailure.unavailable }
+            throw transportError(error)
+        }
+        try Task.checkCancellation()
+        guard let http = response as? HTTPURLResponse else { throw ContextFailure.invalidResponse }
+        try checkStatus(http.statusCode)
+        return try ContextReply.checked(data,for:request,options:options)
     }
 }

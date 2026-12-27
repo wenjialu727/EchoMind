@@ -179,13 +179,17 @@ struct Trial {
             exerciseDay = now
             singleRetry = cmd.choice != nil
             guard !exercises.isEmpty else { throw PlanError.empty }
-            question = file.book.practice(exercises.removeFirst(),kind:kind,using:dict,on:now)
+            let head = exercises[0]
+            question = try file.update { $0.practice(head,kind:kind,using:dict,on:now) }
+            exercises.removeFirst()
         case "practiceNext":
             guard let kind = cmd.kind.flatMap(Drill.init(rawValue:)), kind == exerciseKind,
                   question == nil, let started = exerciseDay,
                   Calendar.current.isDate(started,inSameDayAs:now), !exercises.isEmpty
             else { throw PlanError.changed }
-            question = file.book.practice(exercises.removeFirst(),kind:kind,using:dict,on:now)
+            let head = exercises[0]
+            question = try file.update { $0.practice(head,kind:kind,using:dict,on:now) }
+            exercises.removeFirst()
         case "reveal":
             guard let item = question else { throw StudyError.stale }
             if let id = cmd.lessonID, id != item.id { throw PlanError.changed }
@@ -226,6 +230,7 @@ struct Trial {
                 response["batch"] = batch.rangeLabel
             }
             if let prompt = q.spellingPrompt { response["spellingPrompt"] = prompt }
+            else if let guide = q.spellingGuide(in:dict) { response["spellingGuide"] = guide }
             response["options"] = try encode(q.options)
             response["label"] = q.item.label
             response["example"] = q.example(in:dict) ?? ""

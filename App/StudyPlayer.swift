@@ -39,7 +39,7 @@ struct StudyPlayer: View {
                         Label(item.label,systemImage:item.source == nil ? "books.vertical" : "bookmark")
                             .foregroundStyle(.tint)
                         Spacer()
-                        Text(lesson.drill == nil ? lesson.format.title : "不影响计划").foregroundStyle(Ink.secondaryText)
+                        Text(lesson.drill == nil ? lesson.format.title : "自由加练").foregroundStyle(Ink.secondaryText)
                     }.font(.subheadline.bold())
                     if let batch, batch.pageCount > 1 {
                         Text("本批 \(batch.rangeLabel) · 共 \(batch.total) 项")
@@ -166,6 +166,9 @@ struct StudyPlayer: View {
             if let prompt = lesson.spellingPrompt {
                 Text(prompt).font(.system(.title3,design:.serif)).lineSpacing(4)
                     .accessibilityIdentifier("spell.prompt")
+            } else if let guide = lesson.spellingGuide(in:session.dictionary) {
+                Text(guide).font(.subheadline).foregroundStyle(Ink.secondaryText)
+                    .accessibilityIdentifier("spell.guide")
             }
             TextField("输入拼写",text:$spelling)
                 .textInputAutocapitalization(.never).autocorrectionDisabled().focused($typing)
@@ -266,9 +269,13 @@ struct StudyPlayer: View {
 
     private func startRetry() {
         guard result?.attempt?.weak == true, let date = continuationDate() else { return }
-        retry = true
         let kind: Drill = lesson.format == .spelling ? .spelling : .weak
-        move(session.book.practice(item,kind:kind,using:session.dictionary,on:date))
+        let reading = session.dictionary
+        do {
+            let next = try session.change { $0.practice(item,kind:kind,using:reading,on:date) }
+            retry = true
+            move(next)
+        } catch { self.error = error.localizedDescription }
     }
 
     private func next() {
@@ -282,8 +289,11 @@ struct StudyPlayer: View {
                 tail = next.items
             }
             guard !tail.isEmpty else { dismiss(); return }
-            let head = tail.removeFirst()
-            move(session.book.practice(head,kind:drill,using:reading,on:date))
+            do {
+                let next = try session.change { $0.practice(tail[0],kind:drill,using:reading,on:date) }
+                tail.removeFirst()
+                move(next)
+            } catch { self.error = error.localizedDescription }
         } else {
             do {
                 let head = try session.change { try $0.begin(using:reading,on:date) }

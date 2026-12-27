@@ -113,7 +113,7 @@ final class ImportJourney: XCTestCase {
     private func ask(_ scene: String) {
         button("context.ask")
         let reply = app.staticTexts["context.translation"]
-        let offline = app.staticTexts["context.failed"]
+        let failure = app.staticTexts["context.failed"]
         let result = app.staticTexts.matching(NSPredicate(format:"identifier == 'context.translation' OR identifier == 'context.failed' OR identifier == 'context.uncertain'"))
         XCTAssertTrue(result.firstMatch.waitForExistence(timeout:128))
         if reply.exists {
@@ -129,9 +129,16 @@ final class ImportJourney: XCTestCase {
             XCTAssertTrue(app.buttons["sense.manual"].exists)
             print("PROBE CONTEXT \(scene) uncertain, no automatic suggestion")
         } else {
-            XCTAssertTrue(offline.exists)
-            if scene == "39-translation" { XCTAssertFalse(offline.label.contains("手选释义")) }
-            print("PROBE CONTEXT \(scene) offline \(offline.label)")
+            XCTAssertTrue(failure.exists)
+            XCTAssertFalse(app.buttons["context.apply"].exists)
+            if scene == "39-translation" {
+                XCTAssertFalse(failure.label.contains("手选"))
+                XCTAssertTrue(failure.label.contains("继续阅读"))
+            } else {
+                XCTAssertTrue(failure.label.contains("手选释义"))
+                XCTAssertTrue(app.buttons["sense.manual"].exists)
+            }
+            print("PROBE CONTEXT \(scene) fallback \(failure.label)")
         }
         capture(scene)
     }

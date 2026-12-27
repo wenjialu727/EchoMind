@@ -40,6 +40,35 @@ final class PlanJourney: XCTestCase {
         tab.tap()
     }
 
+    func testPracticeExposure() {
+        continueAfterFailure = false
+        app.launchEnvironment["ECHO_TEST_ID"] = UUID().uuidString
+        app.launch()
+        tap("home.sample")
+        tap("line.river")
+        tap("sample.collect")
+        tap("sample.book")
+        tap("book.today")
+        tap("review.start")
+        check("study.source","river")
+        tap("quiz.done")
+        tap("drill.spelling")
+        XCTAssertTrue(app.textFields["spell.input"].waitForExistence(timeout:12))
+        capture("90-practice-preview")
+        tap("quiz.done")
+        app.terminate()
+        app.launch()
+        review()
+        check("review.count","1")
+        tap("review.start")
+        check("study.seen","不计独立答对")
+        capture("91-return-after-practice")
+        tap("choice.bank.shore")
+        check("quiz.result","揭晓后答对")
+        capture("92-exposure-result")
+        print("PROBE EXPOSURE opening spelling practice affected the resumed choice after relaunch")
+    }
+
     func testGiveUpAndContinue() {
         continueAfterFailure = false
         app.launchEnvironment["ECHO_TEST_ID"] = UUID().uuidString

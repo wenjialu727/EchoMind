@@ -139,8 +139,13 @@ struct ImportBar: View {
                 #if DEBUG
                 if let sample = ProcessInfo.processInfo.environment["ECHO_IMPORT_DATA"],
                    ProcessInfo.processInfo.environment["ECHO_TEST_ID"] != nil {
-                    Button { testFile(sample) } label: { icon("测试","doc.badge.plus") }
-                        .accessibilityIdentifier("import.test")
+                    if sample == "aud:" && Bundle.main.url(forResource:"Listening",withExtension:"m4a") == nil
+                        && Bundle.main.url(forResource:"Listening",withExtension:"aiff") == nil {
+                        Text("缺少测试音频").accessibilityIdentifier("import.missingAudio")
+                    } else {
+                        Button { testFile(sample) } label: { icon("测试","doc.badge.plus") }
+                            .accessibilityIdentifier("import.test")
+                    }
                 }
                 #endif
             }.buttonStyle(.plain).disabled(loading)

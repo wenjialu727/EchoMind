@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # From a checkout, build the app and run CI. A packaged project needs no downloads.
 set -euo pipefail
+# The existing imports CI preset includes the learning checks for imported
+# cards. The local polish preset needs just the text-import recovery journey.
+scope=${ECHO_TEST_SCOPE:-full}
 phase=${1:-all}
 export LAYOUT=${LAYOUT:-regular}
 case "$LAYOUT" in
@@ -126,7 +129,7 @@ elif [ "$phase" = test ]; then
     echo 'Clipboard staging unavailable, the input test can type the same two sentences.'
   fi
   echo 'Starting XCTest'
-  if [ "$packaged" = false ] && [ "$LAYOUT" = regular ] && [ "${GITHUB_ACTIONS:-}" = true ]; then
+  if [ "$packaged" = false ] && [ "$LAYOUT" = regular ] && [ "${GITHUB_ACTIONS:-}" = true ] && [ "$scope" = full ]; then
     if ! bash Tools/simulator_model.sh; then
       echo 'PROBE LOCAL MODEL unavailable; the UI will check offline handling.'
     fi
@@ -138,8 +141,19 @@ elif [ "$phase" = test ]; then
     trap stop_model EXIT
   fi
   run_tests() {
-    if [ "${ECHO_TEST_SCOPE:-full}" = imports ]; then
-      set -- -only-testing:EchoUITests/ImportJourney
+    if [ "$scope" = polish ] || [ "$scope" = imports ]; then
+      set -- -only-testing:EchoTests/StudyTests -only-testing:EchoTests/ExposureTests \
+        -only-testing:EchoTests/TeachingTests -only-testing:EchoTests/SpellingGuideTests \
+        -only-testing:EchoTests/ContextFailureTests -only-testing:EchoTests/ImportContextTests \
+        -only-testing:EchoUITests/PlanJourney
+      if [ "$scope" = imports ]; then
+        set -- "$@" -only-testing:EchoUITests/ImportJourney
+      else
+        set -- "$@" -only-testing:EchoUITests/ImportJourney/testImportText
+      fi
+    fi
+    if [ "$packaged" = true ]; then
+      set -- "$@" -skip-testing:EchoTests/CapabilityTests/testPublicDictionaryTransport
     fi
     xcodebuild test-without-building "${args[@]}" "$@" -parallel-testing-enabled NO \
       -resultBundlePath "$out/Tests.xcresult" 2>&1 | tee "$out/tests.log"
@@ -147,6 +161,7 @@ elif [ "$phase" = test ]; then
   # The simulator is freshly allocated. Its clipboard, fixtures and study data
   # contain only the artificial examples used by the tests. Capture the real UI.
   start_capture() {
+    [ "$scope" = full ] || return 0
     [ "$packaged" = false ] && [ "$LAYOUT" = regular ] && [ "${GITHUB_ACTIONS:-}" = true ] || return 0
     python3 -c 'import time; print("start", time.time())' > build/recording.txt
     xcrun simctl io "$udid" recordVideo --codec=h264 --force "$PWD/build/operations.mov" \
@@ -190,7 +205,16 @@ elif [ "$phase" = test ]; then
     for marker in ORIENTATION EDITOR; do
       grep -q "PROBE $marker" "$out/tests.log" || { echo "Missing PROBE $marker" >&2; exit 1; }
     done
-    echo "Focused import and word picker UI only"
+    echo "Import and word picker probes passed"
+  fi
+  if [ "$scope" = polish ] || [ "$scope" = imports ]; then
+    for test_name in testShippedBooksAreUniqueAndResolvable testPracticeExposure testGiveUpAndContinue testDailyStudy testImportText testOnlyAmbiguousBookPromptsHaveAClue; do
+      grep -q "$test_name.*passed" "$out/tests.log" || { echo "Missing $test_name" >&2; exit 1; }
+    done
+    for suite in ExposureTests TeachingTests ContextFailureTests ImportContextTests; do
+      grep -q "$suite.*test.*passed" "$out/tests.log" || { echo "Missing $suite" >&2; exit 1; }
+    done
+    echo "Focused learning and service recovery tests passed"
     exit 0
   fi
   for test_name in testExampleRound testLargerTextAndUndo testBundledReading testFourMeaningsAndReturn \

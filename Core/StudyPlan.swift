@@ -21,11 +21,69 @@ public enum ExamBook: String, CaseIterable, Codable, Sendable {
 }
 
 public struct ExamCatalog: Sendable {
+    var spellingGroups: [String:[String]] = [:]
     private var books: [ExamBook:[Sense]] = [:]
     private var ids: [ExamBook:Set<String>] = [:]
     public func entries(_ book: ExamBook) -> [Sense] { books[book] ?? [] }
     public func contains(_ id: String, in book: ExamBook) -> Bool { ids[book]?.contains(id) == true }
     public func count(_ book: ExamBook) -> Int { books[book]?.count ?? 0 }
+
+    // Teaching choices are distinct from dictionary order. A cue identifies a
+    // reviewed row, never a replacement gloss or an alias for an old sense ID.
+    // Tools/audit_teaching.py checks all cues against the bundled resources.
+    private static let teaching: [String:(part:String, cue:String)] = [
+        "annual": ("a.", "每年的"), "aside": ("adv.", "在一边"), "associate": ("vt.", "使发生联系"),
+        "automatic": ("a.", "自动的"), "auxiliary": ("a.", "辅助的"), "bankrupt": ("a.", "破产的"),
+        "bankruptcy": ("释", "破产, 倒闭"), "basic": ("a.", "基本的"), "blind": ("a.", "盲目的"),
+        "brief": ("a.", "简短的"), "complex": ("a.", "复杂的"), "concentrate": ("v.", "专心"),
+        "concrete": ("a.", "具体的"), "consequent": ("a.", "作为结果的"), "conserve": ("vt.", "保存"),
+        "constant": ("a.", "不变的"), "cordial": ("a.", "热忱的"), "current": ("a.", "当前的"),
+        "despite": ("prep.", "尽管"), "due": ("a.", "到期的"), "earnest": ("a.", "认真的"),
+        "edible": ("a.", "可食用的"), "elect": ("vt.", "选举"), "employ": ("vt.", "使用"),
+        "entire": ("a.", "全部的"), "equal": ("a.", "相等的"), "essential": ("a.", "必要的"),
+        "exempt": ("vt.", "豁免"), "express": ("vt.", "表达"), "external": ("a.", "外部的"),
+        "faint": ("a.", "微弱的"), "fair": ("a.", "公平的"), "final": ("a.", "最后的"),
+        "fundamental": ("a.", "基本的"), "general": ("a.", "普遍的"), "hamper": ("vt.", "妨碍"),
+        "hide": ("vt.", "隐藏"), "hire": ("vt.", "雇请"), "horizontal": ("a.", "横的"),
+        "independent": ("a.", "独立的"), "initial": ("a.", "最初的"), "invalid": ("a.", "无效的"),
+        "irregular": ("a.", "不规则的"), "joint": ("a.", "联合的"), "loose": ("a.", "宽松的"),
+        "main": ("a.", "主要的"), "major": ("a.", "主要的"), "meanwhile": ("adv.", "同时"),
+        "medical": ("a.", "医学的"), "mere": ("a.", "仅仅的"), "mighty": ("a.", "强大的"),
+        "minor": ("a.", "较小的"), "monthly": ("a.", "每月的"), "multiple": ("a.", "多样的"),
+        "musical": ("a.", "音乐的"), "narrow": ("a.", "狭窄的"), "natural": ("a.", "自然的"),
+        "normal": ("a.", "正常的"), "notable": ("a.", "显著的"), "nowadays": ("adv.", "现今"),
+        "offer": ("vt.", "提供"), "opaque": ("a.", "不透明的"), "optimum": ("a.", "最优的"),
+        "oral": ("a.", "口头的"), "ornamental": ("a.", "装饰性的"), "pale": ("a.", "苍白的"),
+        "particular": ("a.", "特别的"), "preliminary": ("a.", "初步的"), "primary": ("a.", "首要的"),
+        "prime": ("a.", "主要的"), "primitive": ("a.", "原始的"), "produce": ("vt.", "生产"),
+        "professional": ("a.", "专业的"), "proficient": ("a.", "熟练的"), "random": ("a.", "随机的"),
+        "raw": ("a.", "未加工的"), "refrain": ("vi.", "克制"), "reject": ("vt.", "拒绝"),
+        "resistant": ("a.", "抵抗的"), "resolute": ("a.", "坚决的"), "retire": ("vi.", "退休"),
+        "rough": ("a.", "粗糙的"), "safe": ("a.", "安全的"), "save": ("vt.", "节省"),
+        "scold": ("v.", "责骂"), "separate": ("a.", "分开的"), "settle": ("vt.", "使定居"),
+        "shallow": ("a.", "肤浅的"), "sharp": ("a.", "锋利的"), "shatter": ("vt.", "打碎"),
+        "shy": ("a.", "羞怯的"), "sink": ("vi.", "沉没"), "slight": ("a.", "轻微的"),
+        "sole": ("a.", "唯一的"), "somewhat": ("adv.", "多少"), "sow": ("vt.", "播种"),
+        "special": ("a.", "特殊的"), "specific": ("a.", "明确的"), "stable": ("a.", "稳定的"),
+        "stale": ("a.", "不新鲜的"), "static": ("a.", "静态的"), "steep": ("a.", "陡峭的"),
+        "substantial": ("a.", "实质上的"), "sudden": ("a.", "突然的"), "super": ("a.", "极好的"),
+        "superficial": ("a.", "肤浅的"), "supreme": ("a.", "至高的"), "swift": ("a.", "迅速的"),
+        "synthetic": ("a.", "合成的"), "tackle": ("vt.", "处理"), "tentative": ("a.", "试验性的"),
+        "tidy": ("a.", "整齐的"), "tough": ("a.", "艰苦的"), "transient": ("a.", "短暂的"),
+        "treat": ("vt.", "对待"), "ultimate": ("a.", "最后的"), "weekly": ("a.", "每周的"),
+        "wild": ("a.", "野生的"), "within": ("prep.", "在...之内"), "worthy": ("a.", "值得的"),
+    ]
+
+    private static func startingSense(_ key: String, in reading: Reading) -> Sense? {
+        let options = reading.lookup(key)
+        guard let rule = teaching[key] else { return options.first }
+        let prefix = "dict.1.\(key).\(key)."
+        guard options.first?.id.hasPrefix(prefix) == true else { return options.first }
+        let matches = options.filter {
+            $0.id.hasPrefix(prefix) && $0.part == rule.part && $0.meaning.contains(rule.cue)
+        }
+        return matches.count == 1 ? matches.first : options.first
+    }
 
     init() {}
     init(data: Data, reading: Reading) throws {
@@ -34,7 +92,7 @@ public struct ExamCatalog: Sendable {
         var seen = Set<String>()
         func resolve(_ words: [String]) throws -> [Sense] {
             try words.map { key in
-                guard let sense = reading.lookup(key).first, sense.term == key, seen.insert(key).inserted
+                guard let sense = Self.startingSense(key,in:reading), sense.term == key, seen.insert(key).inserted
                 else { throw ReadingError.invalidReference }
                 return sense
             }
@@ -47,6 +105,8 @@ public struct ExamCatalog: Sendable {
         }
         books = [.basic:a,.advanced:b,.combined:union]
         ids = books.mapValues { Set($0.map(\.id)) }
+        spellingGroups = Dictionary(grouping:union,by:Self.spellingKey)
+            .filter { $0.value.count > 1 }.mapValues { $0.map(\.term) }
     }
 }
 
@@ -104,17 +164,27 @@ public struct StudyState: Codable, Equatable, Sendable {
 
     mutating func discardPending() {
         guard let pending else { return }
-        if pending.revealed {
+        rememberDisplay(pending)
+        self.pending = nil
+    }
+
+    // Both practice and discarded formal prompts can expose the opposite
+    // side. A stale pending card must never overwrite today's exposure.
+    mutating func rememberDisplay(_ lesson: Lesson) {
+        let id = lesson.item.id
+        if lesson.revealed {
             if revealedAt == nil { revealedAt = [:] }
-            revealedAt?[pending.item.id] = pending.date
-        } else if pending.format == .spelling {
+            let prior = revealedAt?[id] ?? .distantPast
+            revealedAt?[id] = max(prior,lesson.date)
+        } else if lesson.format == .spelling {
             if glossShownAt == nil { glossShownAt = [:] }
-            glossShownAt?[pending.item.id] = pending.date
+            let prior = glossShownAt?[id] ?? .distantPast
+            glossShownAt?[id] = max(prior,lesson.date)
         } else {
             if termShownAt == nil { termShownAt = [:] }
-            termShownAt?[pending.item.id] = pending.date
+            let prior = termShownAt?[id] ?? .distantPast
+            termShownAt?[id] = max(prior,lesson.date)
         }
-        self.pending = nil
     }
 
     mutating func answerWasVisible(for lesson: Lesson, calendar: Calendar) -> Bool {
@@ -127,6 +197,11 @@ public struct StudyState: Codable, Equatable, Sendable {
         termShownAt = today(termShownAt)
         glossShownAt = today(glossShownAt)
         let id = lesson.item.id
+        // Feedback shows both sides on success, failure and give-up. Use
+        // existing completed drills, including those saved by older builds.
+        if lesson.canGiveUp && exercises.reversed().contains(where: {
+            $0.senseID == id && calendar.isDate($0.date,inSameDayAs:lesson.date)
+        }) { return true }
         switch lesson.format {
         case .spelling: return revealedAt?[id] != nil || termShownAt?[id] != nil
         case .choice: return revealedAt?[id] != nil || glossShownAt?[id] != nil

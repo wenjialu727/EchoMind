@@ -40,7 +40,15 @@ final class MediaJourney: XCTestCase {
     }
 
     func testListenAndReturn() throws {
-        launch("aud:")
+        continueAfterFailure = false
+        app.launchEnvironment["ECHO_TEST_ID"] = UUID().uuidString
+        app.launchEnvironment["ECHO_IMPORT_DATA"] = "aud:"
+        app.launch()
+        tap("home.new")
+        if app.staticTexts["import.missingAudio"].waitForExistence(timeout:2) {
+            throw XCTSkip("Missing synthetic fixture. Use bash Tools/ios.sh offline.")
+        }
+        tap("import.test")
         XCTAssertTrue(app.buttons["audio.transcribe"].waitForExistence(timeout:20))
         capture("60-listen")
         tap("audio.play")
