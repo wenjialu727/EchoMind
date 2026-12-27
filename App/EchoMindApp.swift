@@ -18,20 +18,29 @@ final class StudySession: ObservableObject {
         return file.url.deletingLastPathComponent().appendingPathComponent(document + ".image")
     }
 
+    func audioURL(_ document: String, suffix: String) -> URL? {
+        guard UUID(uuidString:document) != nil, AudioTrack.formats.contains(suffix) else { return nil }
+        return file.url.deletingLastPathComponent().appendingPathComponent(document + "." + suffix)
+    }
+
     func store(_ draft: ImportDraft, title: String, corrected: String) async throws -> Revision {
+        _ = try TextImport.validate(corrected)
         let document = UUID().uuidString
-        let url = pictureURL(document)
-        if let bytes = draft.photo, let url {
+        let url = draft.audio.map { audioURL(document,suffix:$0.track.suffix) } ?? pictureURL(document)
+        let attachment = draft.photo ?? draft.audio?.bytes
+        if let bytes = attachment {
+            guard let url else { throw MediaError.invalid }
             try await Task.detached(priority:.userInitiated) {
                 try bytes.write(to:url,options:[.atomic,.completeFileProtection])
             }.value
         }
         do {
             return try change {
-                try $0.imported(title:title,raw:draft.raw,corrected:corrected,kind:draft.kind,document:document)
+                try $0.imported(title:title,raw:draft.raw.isEmpty ? corrected : draft.raw,
+                                corrected:corrected,kind:draft.kind,document:document,media:draft.media)
             }
         } catch {
-            if let url, draft.photo != nil { try? FileManager.default.removeItem(at:url) }
+            if let url, attachment != nil { try? FileManager.default.removeItem(at:url) }
             throw error
         }
     }

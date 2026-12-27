@@ -35,13 +35,18 @@ public enum TextImport {
     }
 }
 
-public enum ImportKind: String, Codable, Sendable { case image, txt }
+public enum ImportKind: String, Codable, Sendable { case image, txt, pdf, audio }
 
 extension Notebook {
     @discardableResult
     public mutating func imported(title: String, raw: String, corrected: String, kind: ImportKind,
-                                  document: String = UUID().uuidString) throws -> Revision {
+                                  document: String = UUID().uuidString, media: MaterialMedia? = nil) throws -> Revision {
         var next = self
+        if kind == .pdf || kind == .audio {
+            guard let media, media.valid(for:kind) else { throw MediaError.invalid }
+            if next.media == nil { next.media = [:] }
+            next.media?[document] = media
+        } else if media != nil { throw MediaError.invalid }
         let first = try next.save(title:title,body:raw,origin:kind,document:document)
         let result = raw.utf8.elementsEqual(corrected.utf8) ? first :
             try next.save(title:title,body:corrected,editing:first)

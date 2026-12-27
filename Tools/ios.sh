@@ -10,6 +10,7 @@ export LAYOUT=${LAYOUT:-regular}
 if [ "$phase" = prepare ]; then
   mkdir -p build
   python3 Tools/build_lexicon.py | tee build/lexicon.txt
+  python3 Tools/prepare_speech.py | tee build/speech.txt
   python3 Server/test_bridge.py
   git rev-parse HEAD > build/revision.txt
   xcodebuild -version | tee -a build/revision.txt
@@ -51,6 +52,9 @@ udid=$(cat build/udid)
 args=(-project EchoMind.xcodeproj -scheme EchoMind -destination "platform=iOS Simulator,id=$udid" -derivedDataPath build/DD CODE_SIGNING_ALLOWED=NO)
 if [ "$phase" = compile ]; then
   xcodebuild build-for-testing "${args[@]}" | tee build/compile.log | grep -E 'warning:|error:|SUCCEEDED|FAILED'
+  # Synthetic speech for the debug UI journey only. No transcript is passed to the recognizer.
+  say -r 142 -o build/DD/Build/Products/Debug-iphonesimulator/EchoMind.app/Listening.aiff \
+    "We walked along the river bank before breakfast. I went to the bank to exchange some money. Our plane will take off at noon."
 elif [ "$phase" = test ]; then
   xcrun simctl bootstatus "$udid" -b
   appearance=light
@@ -101,6 +105,8 @@ elif [ "$phase" = test ]; then
   grep -q 'testImportPhoto.*passed' build/tests.log
   grep -q 'testImportText.*passed' build/tests.log
   grep -q 'testDailyStudy.*passed' build/tests.log
+  grep -q 'testListenAndReturn.*passed' build/tests.log
+  grep -q 'testLecturePages.*passed' build/tests.log
   if grep -q 'No symbol named' build/tests.log; then exit 1; fi
 elif [ "$phase" = release ]; then
   if [ "$LAYOUT" != regular ]; then exit 0; fi

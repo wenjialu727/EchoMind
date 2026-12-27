@@ -6,12 +6,6 @@ import CoreML
 import PhotosUI
 import UniformTypeIdentifiers
 
-struct ImportDraft: Sendable {
-    let raw: String
-    let photo: Data?
-    var kind: ImportKind { photo == nil ? .txt : .image }
-}
-
 struct Scan: Identifiable, Sendable {
     let id = UUID()
     let original: Data
@@ -67,106 +61,7 @@ struct Scan: Identifiable, Sendable {
     }
 }
 
-enum FileInput {
-    case text(String), image(Scan)
-
-    static func read(_ url: URL) throws -> Self {
-        let scoped = url.startAccessingSecurityScopedResource()
-        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        let txt = url.pathExtension.lowercased() == "txt"
-        let limit = txt ? TextImport.limit : TextImport.imageLimit
-        let file = try FileHandle(forReadingFrom:url)
-        defer { try? file.close() }
-        guard try file.seekToEnd() <= UInt64(limit) else { throw ImportError.size }
-        try file.seek(toOffset:0)
-        let data = try file.read(upToCount:limit+1) ?? Data()
-        if txt { return .text(try TextImport.decode(data)) }
-        return .image(try Scan(data))
-    }
-}
-
-struct ImportBar: View {
-    @Binding var text: String
-    @Binding var draft: ImportDraft?
-    @Binding var error: String?
-    @Binding var loading: Bool
-    @State private var file = false
-    @State private var photo: PhotosPickerItem?
-    @State private var scan: Scan?
-
-    var body: some View {
-        if let draft {
-            Label(draft.photo == nil ? "TXT 已导入 · 修改后保留原稿" : "识别完成 · 请校对，原图和初稿将保留",
-                  systemImage:draft.photo == nil ? "doc.plaintext" : "text.viewfinder")
-                .font(.footnote.weight(.medium)).foregroundStyle(.tint)
-                .accessibilityIdentifier("import.ready")
-        } else if text.isEmpty || loading {
-            HStack(spacing:12) {
-                PhotosPicker(selection:$photo,matching:.images) {
-                    Label("相册",systemImage:"photo")
-                }.accessibilityIdentifier("import.photo")
-                Button { file = true } label: {
-                    Label("TXT / 图片",systemImage:"folder")
-                }.accessibilityIdentifier("import.file")
-                if loading { ProgressView() }
-                #if DEBUG
-                if let sample = ProcessInfo.processInfo.environment["ECHO_IMPORT_DATA"],
-                   ProcessInfo.processInfo.environment["ECHO_TEST_ID"] != nil {
-                    Button("测试") {
-                        let txt = sample.hasPrefix("txt:")
-                        let path = FileManager.default.temporaryDirectory.appendingPathComponent(txt ? "sample.txt" : "sample.png")
-                        do {
-                            try Data(base64Encoded:String(sample.dropFirst(4)))?.write(to:path,options:.atomic)
-                            read(path)
-                        } catch { self.error = error.localizedDescription }
-                    }.accessibilityIdentifier("import.test")
-                }
-                #endif
-            }.buttonStyle(.bordered).disabled(loading)
-                .fileImporter(isPresented:$file,allowedContentTypes:[UTType(filenameExtension:"txt") ?? .plainText,.image]) { result in
-                    switch result {
-                    case .success(let url): read(url)
-                    case .failure(let reason): error = reason.localizedDescription
-                    }
-                }
-                .onChange(of:photo) { _, item in
-                    guard let item else { return }
-                    loading = true
-                    Task {
-                        defer { loading = false; photo = nil }
-                        do {
-                            guard let data = try await item.loadTransferable(type:Data.self) else { throw ImportError.noImage }
-                            scan = try await Task.detached(priority:.userInitiated) { try Scan(data) }.value
-                        } catch { self.error = error.localizedDescription }
-                    }
-                }
-                .sheet(item:$scan) { input in
-                    ImagePreparation(scan:input) { result in
-                        scan = nil
-                        draft = ImportDraft(raw:result,photo:input.original)
-                        text = result
-                    }
-                }
-        }
-    }
-
-    private func read(_ url: URL) {
-        loading = true
-        Task {
-            defer { loading = false }
-            do {
-                switch try await Task.detached(priority:.userInitiated,operation:{ try FileInput.read(url) }).value {
-                case .text(let value):
-                    draft = ImportDraft(raw:value,photo:nil)
-                    text = value
-                case .image(let image): scan = image
-                }
-            } catch { self.error = error.localizedDescription }
-        }
-    }
-}
-
-private struct ImagePreparation: View {
+struct ImagePreparation: View {
     let scan: Scan
     let finish: (String) -> Void
     @Environment(\.dismiss) private var dismiss

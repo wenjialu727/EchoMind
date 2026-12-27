@@ -81,6 +81,9 @@ struct StudyPlayer: View {
         }
         if let source = item.source {
             Highlight(source:source).cardSurface().accessibilityIdentifier("study.source")
+            if let revision = session.book.revision(source.revision), revision.origin == .audio {
+                SourceMedia(revision:revision,blocked:original)
+            }
         } else if let example = lesson.example(in:session.dictionary) {
             VStack(alignment:.leading,spacing:9) {
                 Text("示范例句").font(.caption.bold()).foregroundStyle(.secondary)

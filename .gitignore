@@ -24,3 +24,5 @@ __pycache__/
 *.xcconfig
 /Resources/*.elex
 /Resources/Exam.json
+/Resources/ggml-tiny.en-q5_1.bin
+/Vendor/

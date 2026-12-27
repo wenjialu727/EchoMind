@@ -20,6 +20,17 @@ struct LanguageSettings: View {
                     Text("默认连接本机语言服务。真机需配置可信的 HTTPS 服务，服务端可能将该句交给模型提供方。请勿在这里输入密钥。离线时可手选词义。")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
+                Section("听力和讲义") {
+                    Text("图片、音频和讲义在本机处理。录音与导入音频和文字一起保留，PDF 只保存提取的文字与页码。短音频通过 Whisper tiny.en 生成初稿，噪声和口音可能造成错漏，请对照原声。")
+                    ForEach(["Whisper","WhisperCpp"],id:\.self) { name in
+                        if let url = Bundle.main.url(forResource:name+"-LICENSE",withExtension:"txt"),
+                           let license = try? String(contentsOf:url,encoding:.utf8) {
+                            DisclosureGroup(name == "Whisper" ? "Whisper 模型许可" : "whisper.cpp 许可") {
+                                Text(license).font(.caption)
+                            }
+                        }
+                    }
+                }
                 Section("离线词典") {
                     if let lex = session.dictionary.lexicon {
                         Text("\(lex.count) 个检索键 · 含变形词和短语")
@@ -96,6 +107,10 @@ struct WordDetails: View {
                             Text("用法参考 · Tatoeba CC0 \(String(usage[..<gap])) · 未按义项匹配")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
+                    }
+                    if EnglishReference.endpoint(term) != nil {
+                        Divider()
+                        EnglishLookup(term:term).id(term)
                     }
                     if !examples.isEmpty {
                         Divider()
@@ -203,5 +218,46 @@ struct TranslationSheet: View {
                     Button("完成") { dismiss() }.accessibilityIdentifier("translation.done")
                 } }
         }.presentationDetents([.medium,.large])
+    }
+}
+
+private struct EnglishLookup: View {
+    let term: String
+    @State private var request: UUID?
+    @State private var entry: EnglishReference?
+    @State private var note: String?
+
+    var body: some View {
+        VStack(alignment:.leading,spacing:8) {
+            if let entry {
+                Text("英英释义 · \(entry.word)").font(.headline)
+                ForEach(Array(entry.glosses.enumerated()),id:\.offset) { index, gloss in
+                    Text(gloss).accessibilityIdentifier("online.gloss.\(index)")
+                }
+                HStack {
+                    Text("Free Dictionary API")
+                    if let url = entry.source { Link("来源",destination:url) }
+                    if let url = entry.license { Link(entry.attribution ?? "许可",destination:url) }
+                }.font(.caption)
+            } else {
+                Button(request == nil ? "联网查英义" : "取消查询") {
+                    note = nil
+                    request = request == nil ? UUID() : nil
+                }.accessibilityIdentifier("online.lookup")
+                Text(note ?? "只发送单词 \(term) 到 api.dictionaryapi.dev").font(.caption).foregroundStyle(.secondary)
+                    .accessibilityIdentifier("online.status")
+            }
+        }.task(id:request) {
+            guard let token = request else { return }
+            defer { if token == request { request = nil } }
+            do {
+                let item = try await EnglishReference.fetch(term)
+                if token == request && !Task.isCancelled { entry = item }
+            } catch {
+                if token == request && !Task.isCancelled {
+                    note = (error as? EnglishError ?? .offline).localizedDescription
+                }
+            }
+        }
     }
 }

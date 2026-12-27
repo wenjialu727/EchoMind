@@ -63,25 +63,12 @@ final class CapabilityTests: XCTestCase {
     }
 
     func testPublicDictionaryTransport() async throws {
-        let endpoint = try XCTUnwrap(URL(string:"https://api.dictionaryapi.dev/api/v2/entries/en/apple"))
-        let client = URLSession(configuration:.ephemeral)
-        defer { client.invalidateAndCancel() }
-        let response: (Data,URLResponse)
-        do {
-            response = try await client.data(for:URLRequest(url:endpoint,cachePolicy:.reloadIgnoringLocalCacheData,
-                                                             timeoutInterval:12))
-        } catch { throw XCTSkip("PROBE HTTP unavailable \(error.localizedDescription)") }
-        let http = try XCTUnwrap(response.1 as? HTTPURLResponse)
-        guard http.statusCode == 200 else { throw XCTSkip("PROBE HTTP status=\(http.statusCode)") }
-        struct Entry: Decodable {
-            struct Meaning: Decodable { let partOfSpeech: String }
-            let word: String
-            let meanings: [Meaning]
-        }
-        let entry = try XCTUnwrap(JSONDecoder().decode([Entry].self,from:response.0).first)
-        print("PROBE HTTP status=\(http.statusCode) word=\(entry.word) groups=\(entry.meanings.count)")
+        let entry: EnglishReference
+        do { entry = try await EnglishReference.fetch("apple") }
+        catch let error as URLError { throw XCTSkip("PROBE HTTP unavailable \(error.localizedDescription)") }
+        print("PROBE HTTP status=200 word=\(entry.word) groups=\(entry.glosses.count)")
         XCTAssertEqual(entry.word.lowercased(),"apple")
-        XCTAssertFalse(entry.meanings.isEmpty)
+        XCTAssertFalse(entry.glosses.isEmpty)
     }
 
     func testSpokenEnglishAudio() throws {

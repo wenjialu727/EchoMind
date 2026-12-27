@@ -42,6 +42,7 @@ public struct Notebook: Codable, Equatable, Sendable {
     public private(set) var marks: [Mark] = []
     public internal(set) var attempts: [Attempt] = []
     public internal(set) var study: StudyState?
+    public internal(set) var media: [String:MaterialMedia]?
 
     public init() {}
 
@@ -183,6 +184,10 @@ public struct Notebook: Codable, Equatable, Sendable {
     }
 
     func validate() throws {
+        for (key,asset) in media ?? [:] {
+            guard let kind = versions.first(where:{ $0.document == key })?.origin, asset.valid(for:kind)
+            else { throw StudyError.damaged }
+        }
         guard schema == 1, Set(versions.map(\.id)).count == versions.count,
               Set(marks.map(\.source)).count == marks.count else { throw StudyError.damaged }
         var counts = [String:Int]()

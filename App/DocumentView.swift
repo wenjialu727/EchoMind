@@ -65,6 +65,8 @@ struct DocumentView: View {
         return ScrollView {
             VStack(alignment:.leading,spacing:14) {
                 Text(version.title).font(.title.bold()).lineLimit(3)
+                SourceMedia(revision:version,editable:true,
+                            blocked:selection != nil || translating != nil || previous != nil || editing != nil)
                 HStack {
                     Text("V\(version.number)  ·  \(lines.count) 句  ·  \(saved.values.reduce(0) { $0 + $1.count }) 处收藏")
                         .font(.subheadline).foregroundStyle(.secondary).accessibilityIdentifier("reader.info")

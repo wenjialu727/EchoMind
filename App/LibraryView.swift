@@ -61,7 +61,7 @@ struct LibraryView: View {
                         }.buttonStyle(.plain).accessibilityIdentifier("home.sample")
                         Text("读自己的英文材料").font(.title3.bold())
                         VStack(alignment: .leading, spacing: 18) {
-                            step("text.book.closed", "导入图片、TXT 或粘贴英文", "先校对文字，再点词或选取短语。")
+                            step("text.book.closed", "导入讲义或听力片段", "粘贴英文，或导入图片、TXT、PDF 和音频。")
                             Divider()
                             step("bookmark", "确认在原句中的意思", "同一个表达的不同用法分别收藏。")
                             Divider()
@@ -125,6 +125,7 @@ struct MaterialEditor: View {
     @State private var discard = false
     @State private var draft: ImportDraft?
     @State private var working = false
+    @State private var recognizing = false
     @FocusState private var typing: Bool
 
     init(original: Revision?, didSave: @escaping (Revision) -> Void) {
@@ -134,17 +135,19 @@ struct MaterialEditor: View {
         _text = State(initialValue:original?.body ?? "")
     }
 
-    private var changed: Bool { text != (original?.body ?? "") || name != (original?.title ?? "") }
+    private var changed: Bool { draft != nil || text != (original?.body ?? "") || name != (original?.title ?? "") }
 
     var body: some View {
         NavigationStack {
             VStack(alignment:.leading, spacing:12) {
                 if original == nil {
-                    ImportBar(text:$text,draft:$draft,error:$error,loading:$working)
+                    ImportBar(text:$text,draft:$draft,error:$error,loading:$working,recognizing:$recognizing)
                 }
-                TextField("标题（留空自动生成）",text:$name).font(.headline)
-                    .accessibilityIdentifier("editor.title").padding(14)
-                    .background(Color(uiColor:.secondarySystemGroupedBackground),in:RoundedRectangle(cornerRadius:14))
+                if !typing || draft?.audio == nil {
+                    TextField("标题（留空自动生成）",text:$name).font(.headline)
+                        .accessibilityIdentifier("editor.title").padding(14)
+                        .background(Color(uiColor:.secondarySystemGroupedBackground),in:RoundedRectangle(cornerRadius:14))
+                }
                 HStack {
                     Text("英文正文").font(.headline)
                     Spacer()
@@ -155,8 +158,9 @@ struct MaterialEditor: View {
                     PasteButton(payloadType:String.self) { strings in
                         if let value = strings.first { text += (text.isEmpty ? "" : "\n") + value }
                     }.labelStyle(.iconOnly).accessibilityLabel("粘贴到末尾").accessibilityIdentifier("editor.paste")
-                }
+                }.disabled(recognizing)
                 TextEditor(text:$text).scrollContentBackground(.hidden)
+                    .disabled(recognizing)
                     .font(.system(.body,design:.serif)).lineSpacing(5)
                     .autocorrectionDisabled().textInputAutocapitalization(.never)
                     .focused($typing).accessibilityIdentifier("editor.text")
@@ -174,7 +178,7 @@ struct MaterialEditor: View {
                         Button("取消") { if changed { discard = true } else { dismiss() } }.disabled(working)
                     }
                     ToolbarItem(placement:.confirmationAction) {
-                        Button("保存") { save() }.disabled(working || !changed || text.isEmpty || text.count > 20_000)
+                        Button("保存") { save() }.disabled(working || recognizing || !changed || text.isEmpty || text.count > 20_000)
                             .accessibilityIdentifier("editor.save")
                     }
                     ToolbarItemGroup(placement:.keyboard) {

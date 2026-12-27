@@ -100,6 +100,7 @@ struct OriginalView: View {
                 ScrollView {
                     VStack(alignment:.leading,spacing:20) {
                         Text(revision.title).font(.title2.bold())
+                        SourceMedia(revision:revision)
                         if revision.origin == .image {
                             DisclosureGroup("对照原图",isExpanded:$compare) {
                                 if let photo {
