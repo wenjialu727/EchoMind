@@ -96,14 +96,13 @@ private struct ReaderRoot: View {
     @State private var session: StudySession?
     @State private var failure: String?
     @State private var reload = 0
-    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         Group {
             if let session {
                 StudyTabs(session:session)
-                    .accentColor(scheme == .dark ? Ink.mint : Ink.pine)
-                    .tint(scheme == .dark ? Ink.mint : Ink.pine)
+                    .accentColor(Ink.accent)
+                    .tint(Ink.accent)
             } else if let failure {
                 ContentUnavailableView {
                     Label("学习资料暂时无法打开", systemImage: "book.closed")
@@ -129,21 +128,20 @@ private struct ReaderRoot: View {
 }
 
 struct StudyButton: ButtonStyle {
-    @Environment(\.colorScheme) private var scheme
     @Environment(\.isEnabled) private var enabled
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.font(.headline).frame(maxWidth:.infinity,minHeight:48).padding(.vertical,2)
-            .foregroundStyle(scheme == .dark ? Ink.pine : .white)
-            .background(scheme == .dark ? Ink.mint : Ink.pine, in: RoundedRectangle(cornerRadius: 16))
+            .foregroundStyle(Ink.actionText)
+            .background(Ink.accent, in: RoundedRectangle(cornerRadius: 16))
             .contentShape(Rectangle())
-            .opacity(enabled ? (configuration.isPressed ? 0.72 : 1) : 0.4)
+            .opacity(enabled ? (configuration.isPressed ? 0.90 : 1) : 0.4)
     }
 }
 
 extension View {
     func cardSurface() -> some View {
         self.padding(17).frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 19))
+            .background(Ink.surface, in: RoundedRectangle(cornerRadius: 19))
     }
     func problem(_ message: Binding<String?>) -> some View {
         self.alert("暂时无法完成", isPresented: Binding(get: { message.wrappedValue != nil }, set: {
@@ -154,14 +152,13 @@ extension View {
 
 struct Highlight: View {
     let source: SourceAnchor
-    @Environment(\.colorScheme) private var mode
     var body: some View {
         let text = source.snapshot
         if let r = source.resolve(revision: source.revision, sentence: source.sentence, text: text) {
             (Text(String(text[..<r.lowerBound])) +
-             Text(String(text[r])).bold().underline().foregroundColor(mode == .dark ? Ink.mint : Ink.pine) +
+             Text(String(text[r])).bold().underline().foregroundColor(Ink.accent) +
              Text(String(text[r.upperBound...])))
-                .font(.system(.title3, design: .serif)).lineSpacing(4)
+                .font(.system(.title3, design: .serif)).lineSpacing(4).foregroundStyle(Ink.bodyText)
                 .fixedSize(horizontal: false, vertical: true)
         } else { Text(text) }
     }

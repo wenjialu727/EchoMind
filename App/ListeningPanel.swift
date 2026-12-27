@@ -161,9 +161,9 @@ struct ListeningPanel: View {
                 }.buttonStyle(.bordered).font(.footnote.bold())
             }
             if let message { Text(message).font(.footnote).accessibilityIdentifier(controlID+".status") }
-            else if expanded { Text("用进度条设置起点和终点。每份材料可记住一个片段。").font(.footnote).foregroundStyle(.secondary) }
-            if let failure = engine.failure { Text(failure).font(.footnote).foregroundStyle(.secondary) }
-        }.padding(14).background(Color(uiColor:.secondarySystemGroupedBackground),in:RoundedRectangle(cornerRadius:16))
+            else if expanded { Text("用进度条设置起点和终点。每份材料可记住一个片段。").font(.footnote).foregroundStyle(Ink.secondaryText) }
+            if let failure = engine.failure { Text(failure).font(.footnote).foregroundStyle(Ink.secondaryText) }
+        }.padding(14).background(Ink.surface,in:RoundedRectangle(cornerRadius:16))
             .disabled(!engine.loaded || blocked)
             .onAppear {
                 guard !engine.loaded else { return }
@@ -197,7 +197,7 @@ struct SourceMedia: View {
             switch media {
             case .pdf(let pages):
                 Label(pages.title,systemImage:"doc.richtext")
-                    .font(.footnote.bold()).foregroundStyle(.secondary).accessibilityIdentifier("pdf.source")
+                    .font(.footnote.bold()).foregroundStyle(Ink.secondaryText).accessibilityIdentifier("pdf.source")
             case .audio(let track):
                 ListeningPanel(track:track,file:session.audioURL(revision.document,suffix:track.suffix),
                                remember:editable ? save : nil,blocked:blocked,controlID:controlID)

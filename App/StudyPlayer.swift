@@ -37,7 +37,7 @@ struct StudyPlayer: View {
                         Label(item.label,systemImage:item.source == nil ? "books.vertical" : "bookmark")
                             .foregroundStyle(.tint)
                         Spacer()
-                        Text(lesson.drill == nil ? lesson.format.title : "不影响计划").foregroundStyle(.secondary)
+                        Text(lesson.drill == nil ? lesson.format.title : "不影响计划").foregroundStyle(Ink.secondaryText)
                     }.font(.subheadline.bold())
                     if lesson.format == .spelling && result == nil { spellingTask }
                     else { prompt }
@@ -87,13 +87,13 @@ struct StudyPlayer: View {
             }
         } else if let example = lesson.example(in:session.dictionary) {
             VStack(alignment:.leading,spacing:9) {
-                Text("示范例句").font(.caption.bold()).foregroundStyle(.secondary)
+                Text("示范例句").font(.caption.bold()).foregroundStyle(Ink.secondaryText)
                 Text(example).font(.system(.title3,design:.serif)).lineSpacing(5)
             }.cardSurface()
         } else if let usage = session.dictionary.lexicon?.entries(sense.term).compactMap(\.usage).first,
                   let gap = usage.firstIndex(of:" ") {
             VStack(alignment:.leading,spacing:9) {
-                Text("用法参考 · 未按义项匹配").font(.caption).foregroundStyle(.secondary)
+                Text("用法参考 · 未按义项匹配").font(.caption).foregroundStyle(Ink.secondaryText)
                 Text(String(usage[usage.index(after:gap)...])).font(.system(.title3,design:.serif))
             }.cardSurface()
         }
@@ -105,7 +105,7 @@ struct StudyPlayer: View {
             ForEach(lesson.options) { option in
                 Button { answer(.choice(option.id)) } label: {
                     HStack {
-                        Text(option.part).foregroundStyle(.secondary)
+                        Text(option.part).foregroundStyle(Ink.secondaryText)
                         Text(option.meaning).font(.headline)
                         Spacer()
                     }.cardSurface()
@@ -120,12 +120,12 @@ struct StudyPlayer: View {
                     WordDetails(term:sense.term,senses:session.dictionary.lookup(sense.term))
                 }.cardSurface()
                 if lesson.format == .introduction {
-                    Text("这次是新学自评，不计入独立答对。").font(.footnote).foregroundStyle(.secondary)
+                    Text("这次是新学自评，不计入独立答对。").font(.footnote).foregroundStyle(Ink.secondaryText)
                     HStack(spacing:8) {
                         ForEach(Rating.allCases,id:\.self) { rating in
                             Button { answer(.rating(rating)) } label: {
                                 Text(rating.title).font(.subheadline.bold()).frame(maxWidth:.infinity,minHeight:48)
-                                    .foregroundStyle(rating == .known ? Ink.actionText : Color.primary)
+                                    .foregroundStyle(rating == .known ? Ink.actionText : Ink.bodyText)
                                     .background(rating == .known ? Color.accentColor : Color.accentColor.opacity(0.1),
                                                 in:RoundedRectangle(cornerRadius:13))
                             }.accessibilityIdentifier("rate." + rating.rawValue)
@@ -142,7 +142,7 @@ struct StudyPlayer: View {
                 if item.source != nil { originButton }
             } else {
                 Text(lesson.format == .introduction ? "先想一想它的意思，再翻卡自评。" : "先尝试回忆，再揭晓核对。")
-                    .font(.subheadline).foregroundStyle(.secondary)
+                    .font(.subheadline).foregroundStyle(Ink.secondaryText)
                 Button("揭晓释义") { help() }.buttonStyle(StudyButton()).accessibilityIdentifier("study.reveal")
             }
         case .spelling: EmptyView()
@@ -160,13 +160,13 @@ struct StudyPlayer: View {
             TextField("输入拼写",text:$spelling)
                 .textInputAutocapitalization(.never).autocorrectionDisabled().focused($typing)
                 .submitLabel(.done).onSubmit { if !Reading.normalize(spelling).isEmpty { answer(.spelling(spelling)) } }
-                .padding().background(Color(uiColor:.secondarySystemGroupedBackground),in:RoundedRectangle(cornerRadius:13))
+                .padding().background(Ink.surface,in:RoundedRectangle(cornerRadius:13))
                 .accessibilityIdentifier("spell.input")
             Button("提交拼写") { answer(.spelling(spelling)) }.buttonStyle(StudyButton())
                 .disabled(Reading.normalize(spelling).isEmpty).accessibilityIdentifier("spell.submit")
             hintButton
             Text("按词卡拼写核对，忽略大小写与多余空格。其他近义表达不在本题评分范围。")
-                .font(.footnote).foregroundStyle(.secondary)
+                .font(.footnote).foregroundStyle(Ink.secondaryText)
         }
     }
 
@@ -198,15 +198,15 @@ struct StudyPlayer: View {
                 .accessibilityIdentifier("quiz.result")
             if let picked = result.picked, !result.success {
                 Text((lesson.format == .spelling ? "你的拼写 · " : "你选择了 ") + picked)
-                    .foregroundStyle(.secondary).accessibilityIdentifier("quiz.picked")
+                    .foregroundStyle(Ink.secondaryText).accessibilityIdentifier("quiz.picked")
             }
             Text((item.source == nil ? "词书释义 · " : "收藏时的含义 · ") + sense.meaning)
                 .font(.headline).accessibilityIdentifier("quiz.meaning")
             if let attempt {
                 Text("下次复习  " + attempt.next.formatted(.dateTime.month().day()))
-                    .font(.subheadline).foregroundStyle(.secondary)
+                    .font(.subheadline).foregroundStyle(Ink.secondaryText)
             } else {
-                Text("加练已记录，正式首答和复习日期不变。").font(.subheadline).foregroundStyle(.secondary)
+                Text("加练已记录，正式首答和复习日期不变。").font(.subheadline).foregroundStyle(Ink.secondaryText)
             }
             HStack(spacing:16) {
                 if item.source != nil { originButton }

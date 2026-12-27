@@ -64,12 +64,12 @@ struct DocumentView: View {
                                by: { $0.source.sentence })
         return ScrollView {
             VStack(alignment:.leading,spacing:14) {
-                Text(version.title).font(.title.bold()).lineLimit(3)
+                Text(version.title).font(.title.bold()).foregroundStyle(Ink.bodyText).lineLimit(3)
                 SourceMedia(revision:version,editable:true,
                             blocked:selection != nil || translating != nil || previous != nil || editing != nil)
                 HStack {
                     Text("V\(version.number)  ·  \(lines.count) 句  ·  \(saved.values.reduce(0) { $0 + $1.count }) 处收藏")
-                        .font(.subheadline).foregroundStyle(.secondary).accessibilityIdentifier("reader.info")
+                        .font(.subheadline).foregroundStyle(Ink.secondaryText).accessibilityIdentifier("reader.info")
                     Spacer()
                     Button {
                         start = nil; notice = nil; rangeMode.toggle()
@@ -87,7 +87,7 @@ struct DocumentView: View {
                         .accessibilityIdentifier("reader.notice")
                 } else {
                     Text("点词确认释义。带下划线的表达已收藏。")
-                        .font(.subheadline).foregroundStyle(.secondary)
+                        .font(.subheadline).foregroundStyle(Ink.secondaryText)
                 }
                 LazyVStack(alignment:.leading,spacing:14) {
                     ForEach(lines) { line in
@@ -101,7 +101,7 @@ struct DocumentView: View {
     private func sentenceView(_ line: Sentence, version: Revision, marks: [Mark]) -> some View {
         VStack(alignment:.leading,spacing:5) {
             HStack {
-                Text(String(format:"%02d",line.id+1)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                Text(String(format:"%02d",line.id+1)).font(.caption.monospacedDigit()).foregroundStyle(Ink.secondaryText)
                 Spacer()
                 if !marks.isEmpty {
                     Label("\(marks.count)",systemImage:"bookmark.fill").font(.caption).foregroundStyle(.tint)
@@ -128,11 +128,11 @@ struct DocumentView: View {
                         } label: {
                             (Text(w.prefix) + Text(w.word).underline(match != nil)
                                 .fontWeight(match != nil || active ? .bold : .regular)
-                                .foregroundColor(match != nil ? Color.accentColor : Color.primary) + Text(w.suffix))
+                                .foregroundColor(match != nil ? Color.accentColor : Ink.bodyText) + Text(w.suffix))
                                 .font(.system(.title3,design:.serif))
                                 .fixedSize(horizontal:false,vertical:true)
                                 .padding(.horizontal,3).frame(minHeight:38)
-                                .background(active ? Color.accentColor.opacity(0.22) : .clear, in: RoundedRectangle(cornerRadius:7))
+                                .background(active ? Color.accentColor.opacity(0.15) : .clear, in: RoundedRectangle(cornerRadius:7))
                                 .contentShape(Rectangle())
                         }.buttonStyle(.plain)
                             .accessibilityLabel(w.word)
@@ -202,7 +202,7 @@ struct MeaningPicker: View {
             ScrollView {
                 VStack(alignment:.leading, spacing:13) {
                     VStack(alignment:.leading,spacing:4) {
-                        Text(source.selected).font(.system(.largeTitle,design:.serif,weight:.bold))
+                        Text(source.selected).font(.system(.largeTitle,design:.serif,weight:.bold)).foregroundStyle(Ink.bodyText)
                         DictionaryNote(term:source.selected)
                     }
                     Highlight(source:source)
@@ -222,7 +222,7 @@ struct MeaningPicker: View {
                             HStack(spacing:12) {
                                 Image(systemName:!manual && selected == sense.id ? "checkmark.circle.fill" : "circle")
                                     .font(.title3).foregroundStyle(.tint)
-                                Text(sense.part).foregroundStyle(.secondary)
+                                Text(sense.part).foregroundStyle(Ink.secondaryText)
                                 Text(sense.meaning).font(.headline)
                                 Spacer()
                             }.cardSurface()
@@ -244,7 +244,7 @@ struct MeaningPicker: View {
                     }
                     WordDetails(term:source.selected,senses:options)
                     Text("候选来自精编词条、ECDICT 或你保存的释义。仅收藏你确认的意思。")
-                        .font(.footnote).foregroundStyle(.secondary)
+                        .font(.footnote).foregroundStyle(Ink.secondaryText)
                     if existing != nil {
                         Button("移除此处收藏",role:.destructive) { removing = true }
                     }

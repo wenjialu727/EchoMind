@@ -120,7 +120,7 @@ struct RecordingView: View {
                 Text(String(format:"%02d:%02d",Int(mic.elapsed)/60,Int(mic.elapsed)%60))
                     .font(.system(size:46,weight:.semibold,design:.rounded)).monospacedDigit()
                 Text("录制已获许可的英文片段，最长 3 分钟。\n结束后可以试听、转写并校对。")
-                    .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    .font(.subheadline).foregroundStyle(Ink.secondaryText).multilineTextAlignment(.center)
                 Spacer()
                 switch mic.phase {
                 case .idle: Button("开始录音") { Task { await mic.begin() } }.buttonStyle(StudyButton())

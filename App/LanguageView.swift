@@ -18,7 +18,7 @@ struct LanguageSettings: View {
                         .autocorrectionDisabled()
                     Button("使用模拟器所在 Mac 的服务") { field = ContextClient.local }
                     Text("默认连接本机语言服务。真机需配置可信的 HTTPS 服务，服务端可能将该句交给模型提供方。请勿在这里输入密钥。离线时可手选词义。")
-                        .font(.footnote).foregroundStyle(.secondary)
+                        .font(.footnote).foregroundStyle(Ink.secondaryText)
                 }
                 Section("听力和讲义") {
                     Text("图片、音频和讲义在本机处理。录音与导入音频和文字一起保留，PDF 只保存提取的文字与页码。短音频通过 Whisper tiny.en 生成初稿，噪声和口音可能造成错漏，请对照原声。")
@@ -77,7 +77,7 @@ struct DictionaryNote: View {
             let labels = [sound.isEmpty ? "" : "/\(sound)/", roots.isEmpty ? "" : "原形 " + roots.joined(separator:" / ")]
             if labels.contains(where:{ !$0.isEmpty }) {
                 Text(labels.filter { !$0.isEmpty }.joined(separator:"   ·   ")).font(.subheadline)
-                    .foregroundStyle(.secondary).accessibilityIdentifier("dict.note")
+                    .foregroundStyle(Ink.secondaryText).accessibilityIdentifier("dict.note")
             }
         }
     }
@@ -101,11 +101,11 @@ struct WordDetails: View {
                         Text([item.word,item.phonetic.isEmpty ? "" : "/\(item.phonetic)/"].joined(separator:"  ")).bold()
                         ForEach(Array(item.glosses.enumerated()),id:\.offset) { _, line in Text(line) }
                         Text(["résumé","cliché"].contains(item.word) ? "EchoMind 补写" : "ECDICT")
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.caption).foregroundStyle(Ink.secondaryText)
                         if let usage = item.usage, let gap = usage.firstIndex(of:" ") {
                             Text(String(usage[usage.index(after:gap)...])).font(.system(.body,design:.serif))
                             Text("用法参考 · Tatoeba CC0 \(String(usage[..<gap])) · 未按义项匹配")
-                                .font(.caption).foregroundStyle(.secondary)
+                                .font(.caption).foregroundStyle(Ink.secondaryText)
                         }
                     }
                     if EnglishReference.endpoint(term) != nil {
@@ -161,7 +161,7 @@ struct ContextPanel: View {
             if let reply {
                 VStack(alignment:.leading,spacing:8) {
                     Text(reply.model + "  ·  " + (reply.status == "uncertain" ? "语境不足，请手选" : "AI 建议，仅供参考"))
-                        .font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                        .font(.caption.weight(.medium)).foregroundStyle(Ink.secondaryText)
                     if let gloss = reply.gloss { Text(gloss).font(.headline).foregroundStyle(.tint) }
                     if let reason = reply.reason { Text(reason).font(.subheadline) }
                     if let translation = reply.translation {
@@ -178,10 +178,10 @@ struct ContextPanel: View {
                     }
                 }.cardSurface()
             } else if let failure {
-                Text(failure).font(.footnote).foregroundStyle(.secondary).accessibilityIdentifier("context.failed")
+                Text(failure).font(.footnote).foregroundStyle(Ink.secondaryText).accessibilityIdentifier("context.failed")
             } else if requestID == nil {
                 Text("仅发送本句\(input.term == nil ? "" : "与选词")至 \(address == ContextClient.local ? "本机语言服务" : URL(string:address)?.host ?? "语言服务")")
-                    .lineLimit(2).font(.caption).foregroundStyle(.secondary)
+                    .lineLimit(2).font(.caption).foregroundStyle(Ink.secondaryText)
             }
         }
         .sheet(isPresented:$settings) { LanguageSettings() }
@@ -209,7 +209,7 @@ struct TranslationSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment:.leading,spacing:18) {
-                    Text(sentence.text).font(.system(.title2,design:.serif)).lineSpacing(5)
+                    Text(sentence.text).font(.system(.title2,design:.serif)).foregroundStyle(Ink.bodyText).lineSpacing(5)
                     ContextPanel(input:ContextRequest(sentence:sentence.text),options:[]) { _,_ in }
                 }.padding(20)
             }.background(Ink.canvas)
@@ -244,7 +244,7 @@ private struct EnglishLookup: View {
                     note = nil
                     request = request == nil ? UUID() : nil
                 }.accessibilityIdentifier("online.lookup")
-                Text(note ?? "只发送单词 \(term) 到 api.dictionaryapi.dev").font(.caption).foregroundStyle(.secondary)
+                Text(note ?? "只发送单词 \(term) 到 api.dictionaryapi.dev").font(.caption).foregroundStyle(Ink.secondaryText)
                     .accessibilityIdentifier("online.status")
             }
         }.task(id:request) {

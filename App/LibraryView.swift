@@ -19,7 +19,7 @@ struct LibraryView: View {
                 VStack(alignment: .leading, spacing: 20) {
                     HStack(spacing:6) {
                         Image(systemName:"book.pages.fill").foregroundStyle(.tint)
-                        Text("EchoMind").font(.system(.title, design:.rounded, weight:.bold))
+                        Text("EchoMind").font(.system(.title, design:.rounded, weight:.bold)).foregroundStyle(Ink.bodyText)
                             .lineLimit(1).minimumScaleFactor(0.7)
                             .accessibilityIdentifier("home.brand")
                         Spacer(minLength:0)
@@ -57,7 +57,7 @@ struct LibraryView: View {
                                             .frame(width:40,height:40).background(Color.accentColor.opacity(0.09),in: Circle())
                                         VStack(alignment: .leading, spacing: 5) {
                                             Text(v.title).font(.headline).lineLimit(1)
-                                            Text(v.body).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
+                                            Text(v.body).font(.subheadline).foregroundStyle(Ink.secondaryText).lineLimit(2)
                                         }
                                         Spacer()
                                         Text("V\(v.number)").font(.caption.bold()).foregroundStyle(.tint).fixedSize()
@@ -111,14 +111,13 @@ struct LibraryView: View {
 
     private func banner(heading: String, title: String, note: String) -> some View {
         VStack(alignment:.leading,spacing:10) {
-            Text(heading).tracking(1.3).font(.caption.bold()).foregroundStyle(Ink.mint)
+            Text(heading).tracking(1.3).font(.caption.bold()).foregroundStyle(Ink.sand)
             Text(title).font(.title.bold()).lineLimit(2)
-            Text(note).font(.subheadline).foregroundStyle(.white.opacity(0.9))
+            Text(note).font(.subheadline).foregroundStyle(.white)
         }.foregroundStyle(.white).padding(.leading,21).padding(.trailing,84).padding(.vertical,24)
             .frame(maxWidth:.infinity,minHeight:160,alignment:.leading)
             .background {
-                Landscape().overlay(LinearGradient(colors:[Ink.pine.opacity(0.58),.clear],
-                                                   startPoint:.leading,endPoint:.trailing)).accessibilityHidden(true)
+                Landscape().accessibilityHidden(true)
             }
             .clipShape(RoundedRectangle(cornerRadius:24))
     }
@@ -128,7 +127,7 @@ struct LibraryView: View {
             Image(systemName:icon).font(.title3).frame(width:29).foregroundStyle(.tint)
             VStack(alignment:.leading,spacing:5) {
                 Text(title).font(.headline)
-                Text(description).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+                Text(description).font(.subheadline).foregroundStyle(Ink.secondaryText).fixedSize(horizontal:false,vertical:true)
             }
         }
     }
@@ -170,7 +169,7 @@ struct MaterialEditor: View {
                     TextField("标题（留空自动生成）",text:$name).font(.headline)
                         .focused($focus,equals:.title)
                         .accessibilityIdentifier("editor.title").padding(14)
-                        .background(Color(uiColor:.secondarySystemGroupedBackground),in:RoundedRectangle(cornerRadius:14))
+                        .background(Ink.surface,in:RoundedRectangle(cornerRadius:14))
                 }
                 HStack {
                     Text("英文正文").font(.headline)
@@ -191,12 +190,12 @@ struct MaterialEditor: View {
                     .font(.system(.body,design:.serif)).lineSpacing(5)
                     .autocorrectionDisabled().textInputAutocapitalization(.never)
                     .focused($focus,equals:.body).accessibilityIdentifier("editor.text")
-                    .padding(10).background(Color(uiColor:.secondarySystemGroupedBackground),in:RoundedRectangle(cornerRadius:15))
+                    .padding(10).background(Ink.surface,in:RoundedRectangle(cornerRadius:15))
                 HStack {
                     Text(original == nil ? "仅保存在本机" : "保存为新版本，保留旧文和收藏")
                     Spacer()
                     Text("\(text.count) / 20000").monospacedDigit()
-                }.font(.caption).foregroundStyle(.secondary)
+                }.font(.caption).foregroundStyle(Ink.secondaryText)
             }.padding().disabled(working)
                 .background(Ink.canvas)
                 .onChange(of:draft?.kind) { _, _ in cleared = nil }

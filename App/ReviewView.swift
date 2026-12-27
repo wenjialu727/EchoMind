@@ -43,10 +43,10 @@ struct ReviewView: View {
                                 VStack(alignment:.leading,spacing:5) {
                                     Text("制定考试学习计划").font(.headline)
                                     Text("从四级或六级词书出发，搭配自己的生词。").font(.subheadline)
-                                        .foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+                                        .foregroundStyle(Ink.secondaryText).fixedSize(horizontal:false,vertical:true)
                                 }
                                 Spacer()
-                                Image(systemName:"chevron.right").foregroundStyle(.secondary)
+                                Image(systemName:"chevron.right").foregroundStyle(Ink.secondaryText)
                             }.cardSurface()
                         }.buttonStyle(.plain).accessibilityIdentifier("plan.create")
                     }
@@ -88,14 +88,14 @@ struct ReviewView: View {
             if agenda.total > 0 {
                 ProgressView(value:Double(agenda.covered),total:Double(agenda.total))
                 Text("已接触 \(agenda.covered) / \(agenda.total) 个词头")
-                    .font(.caption).foregroundStyle(.secondary).accessibilityIdentifier("study.coverage")
+                    .font(.caption).foregroundStyle(Ink.secondaryText).accessibilityIdentifier("study.coverage")
             }
             Text(plan.limit == 0 ? "已暂停新学，保留所有到期复习" :
                     "每日新学上限 \(plan.limit) 项" + (plan.mode == .mixed ? " · 个人优先 \(plan.preferred) 项" : ""))
                 .font(.subheadline)
             if let item = agenda.queue.first {
                 Label("下一项 · \(item.sense.term) · \(item.label)",systemImage:"arrow.right.circle")
-                    .lineLimit(2).font(.footnote).foregroundStyle(.secondary).accessibilityIdentifier("study.next")
+                    .lineLimit(2).font(.footnote).foregroundStyle(Ink.secondaryText).accessibilityIdentifier("study.next")
             }
         }.cardSurface()
     }
@@ -105,7 +105,7 @@ struct ReviewView: View {
             HStack {
                 Text("自由加练").font(.title3.bold())
                 Spacer()
-                Text("今日 \(agenda.practiced) 次").font(.caption).foregroundStyle(.secondary)
+                Text("今日 \(agenda.practiced) 次").font(.caption).foregroundStyle(Ink.secondaryText)
                     .accessibilityIdentifier("drill.count")
             }
             ViewThatFits(in:.horizontal) {
@@ -121,7 +121,7 @@ struct ReviewView: View {
                 }
             }
             Text("加练不改变首答和复习日期。今天已订正 \(agenda.corrected) 项。")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.caption).foregroundStyle(Ink.secondaryText)
         }
     }
 
@@ -131,7 +131,7 @@ struct ReviewView: View {
                 Image(systemName:symbol).font(.title3)
                 Text(kind.title).font(.footnote.bold()).fixedSize()
             }.frame(maxWidth:.infinity).padding(.vertical,13)
-                .background(Color(uiColor:.secondarySystemGroupedBackground),in:RoundedRectangle(cornerRadius:15))
+                .background(Ink.surface,in:RoundedRectangle(cornerRadius:15))
         }.disabled(!enabled).accessibilityIdentifier("drill." + kind.rawValue)
     }
 
@@ -140,7 +140,7 @@ struct ReviewView: View {
         return LazyVStack(alignment:.leading,spacing:12) {
             Text("今天的记录").font(.title3.bold())
             Text("独立答对 \(answered.filter(\.independent).count) · 提示后答对 \(answered.filter { $0.success && $0.detail?.hinted == true }.count) · 待巩固 \(answered.filter(\.weak).count)")
-                .font(.footnote).foregroundStyle(.secondary)
+                .font(.footnote).foregroundStyle(Ink.secondaryText)
             ForEach(answered.reversed()) { row in
                 HStack(spacing:10) {
                     VStack(alignment:.leading,spacing:5) {
@@ -149,7 +149,7 @@ struct ReviewView: View {
                         if let meaning = row.detail?.sense.meaning {
                             Text(meaning).lineLimit(2).font(.subheadline)
                         }
-                        Text("下次 \(row.next.formatted(.dateTime.month().day()))").font(.caption).foregroundStyle(.secondary)
+                        Text("下次 \(row.next.formatted(.dateTime.month().day()))").font(.caption).foregroundStyle(Ink.secondaryText)
                     }
                     Spacer()
                     Text((row.isNew ? "新学 · " : "") + row.title).font(.subheadline.bold())
@@ -214,7 +214,7 @@ private struct DailyHeader: View {
         VStack(alignment:.leading,spacing:18) {
             HStack {
                 VStack(alignment:.leading,spacing:7) {
-                    Text(plan?.mode.title ?? "个人复习").font(.subheadline.bold()).foregroundStyle(Ink.mint)
+                    Text(plan?.mode.title ?? "个人复习").font(.subheadline.bold()).foregroundStyle(Ink.sand)
                     Text(headline)
                         .font(.system(.title,design:.rounded,weight:.bold)).minimumScaleFactor(0.82)
                         .accessibilityLabel(agenda.queue.isEmpty ? headline + "，剩余 0 项" : headline)
@@ -223,15 +223,15 @@ private struct DailyHeader: View {
                 Spacer()
                 if total > 0 {
                     ZStack {
-                        Circle().fill(Ink.pine)
-                        Circle().stroke(.white.opacity(0.22),lineWidth:6)
+                        Circle().fill(Ink.navy)
+                        Circle().stroke(.white.opacity(0.42),lineWidth:6)
                         Circle().trim(from:0,to:CGFloat(fraction))
-                            .stroke(Ink.mint,style:StrokeStyle(lineWidth:6,lineCap:.round)).rotationEffect(.degrees(-90))
+                            .stroke(Ink.sand,style:StrokeStyle(lineWidth:6,lineCap:.round)).rotationEffect(.degrees(-90))
                         Text("\(Int(fraction*100))%").font(.system(.subheadline,design:.rounded,weight:.bold))
                             .lineLimit(1).minimumScaleFactor(0.5).padding(6)
                     }.frame(width:68,height:68).accessibilityLabel("今日完成百分之\(Int(fraction*100))")
                 } else {
-                    Image(systemName:"books.vertical").font(.largeTitle).foregroundStyle(Ink.mint)
+                    Image(systemName:"books.vertical").font(.largeTitle).foregroundStyle(Ink.sand)
                 }
             }
             if total == 0 {
@@ -245,7 +245,7 @@ private struct DailyHeader: View {
                 }
             }
         }.padding(20).foregroundStyle(.white)
-            .background { Landscape(travel:false).overlay(Ink.pine.opacity(0.62)).accessibilityHidden(true) }
+            .background { Landscape(travel:false).overlay(Ink.navy.opacity(0.52)).accessibilityHidden(true) }
             .clipShape(RoundedRectangle(cornerRadius:22))
     }
 

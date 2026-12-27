@@ -137,7 +137,7 @@ struct ImportBar: View {
                 #endif
             }.buttonStyle(.plain).disabled(loading)
             if loading { ProgressView("正在读取…").font(.caption) }
-            else { Text("文件支持 TXT、文字 PDF、图片和 3 分钟内的音频").font(.caption).foregroundStyle(.secondary) }
+            else { Text("文件支持 TXT、文字 PDF、图片和 3 分钟内的音频").font(.caption).foregroundStyle(Ink.secondaryText) }
         }
     }
 
@@ -147,7 +147,7 @@ struct ImportBar: View {
             Text(name).font(.subheadline.bold())
         }.frame(maxWidth:.infinity,minHeight:66)
             .foregroundStyle(.tint)
-            .background(Color(uiColor:.secondarySystemGroupedBackground),in:RoundedRectangle(cornerRadius:14))
+            .background(Ink.surface,in:RoundedRectangle(cornerRadius:14))
     }
 
     private func preview(_ audio: AudioAsset) -> some View {
@@ -160,12 +160,12 @@ struct ImportBar: View {
                     Spacer()
                     Button("停止转写") { stop() }.accessibilityIdentifier("audio.cancel")
                 } else if text.isEmpty && draft?.raw.isEmpty == true {
-                    Text("试听后可手动补文").font(.footnote).foregroundStyle(.secondary)
+                    Text("试听后可手动补文").font(.footnote).foregroundStyle(Ink.secondaryText)
                     Spacer()
                     Button("转写英文") { transcribe(audio) }.buttonStyle(.borderedProminent).foregroundStyle(Ink.actionText)
                         .accessibilityIdentifier("audio.transcribe")
                 } else if let raw = draft?.raw, !raw.isEmpty {
-                    Text("本机转写 · 请校对，修改后保留初稿").font(.footnote).foregroundStyle(.secondary)
+                    Text("本机转写 · 请校对，修改后保留初稿").font(.footnote).foregroundStyle(Ink.secondaryText)
                         .accessibilityIdentifier("audio.ready")
                     Spacer()
                     if text.isEmpty { Button("恢复初稿") { text = raw } }

@@ -95,7 +95,7 @@ struct ImagePreparation: View {
                         .frame(maxWidth:.infinity).frame(height:225)
                         .background(Color.black.opacity(0.08),in:RoundedRectangle(cornerRadius:14))
                     HStack {
-                        Text("\(image.width) × \(image.height)").monospacedDigit().font(.caption).foregroundStyle(.secondary)
+                        Text("\(image.width) × \(image.height)").monospacedDigit().font(.caption).foregroundStyle(Ink.secondaryText)
                             .accessibilityIdentifier("scan.dimensions")
                         Spacer()
                         Button { rotate() } label: { Label("旋转",systemImage:"rotate.right") }
@@ -110,7 +110,7 @@ struct ImagePreparation: View {
                         edge("右",$right)
                     }
                     Text("在本机识别单页英文。请让文字保持正向，可裁掉页眉、页脚和边框。")
-                        .font(.footnote).foregroundStyle(.secondary)
+                        .font(.footnote).foregroundStyle(Ink.secondaryText)
                     Button("还原图片") { rotated = nil; reset() }
                 }.padding().disabled(busy)
             }.navigationTitle("图片校正").navigationBarTitleDisplayMode(.inline)

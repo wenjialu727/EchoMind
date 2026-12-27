@@ -27,7 +27,7 @@ struct VocabularyView: View {
                     } else {
                         HStack {
                             Text("\(cards.count) 个词义 · \(session.book.marks.count) 处原文")
-                                .font(.subheadline).foregroundStyle(.secondary).accessibilityIdentifier("book.count")
+                                .font(.subheadline).foregroundStyle(Ink.secondaryText).accessibilityIdentifier("book.count")
                             Spacer()
                             Button { query = ""; session.tab = .review } label: {
                                 Label("今日学习",systemImage:"arrow.right.circle.fill").labelStyle(.titleAndIcon)
@@ -67,7 +67,7 @@ struct VocabularyView: View {
             HStack(alignment:.firstTextBaseline) {
                 Text(card.sense.term).font(.system(.title2,design:.serif,weight:.bold))
                 Spacer()
-                Text("\(card.sources.count) 处").font(.caption.bold()).foregroundStyle(.secondary)
+                Text("\(card.sources.count) 处").font(.caption.bold()).foregroundStyle(Ink.secondaryText)
                 Button {
                     do { try session.change { $0.pause(card.id,paused:!paused) } }
                     catch { self.error = error.localizedDescription }
@@ -77,7 +77,7 @@ struct VocabularyView: View {
                 }.accessibilityLabel(paused ? "恢复此义项" : "暂停此义项")
                     .accessibilityIdentifier("pause." + card.id)
             }
-            if paused { Text("已暂停复习 · 点右上角恢复").font(.caption).foregroundStyle(.secondary) }
+            if paused { Text("已暂停复习 · 点右上角恢复").font(.caption).foregroundStyle(Ink.secondaryText) }
             DictionaryNote(term:card.sense.term)
             Text(card.sense.part + "  " + card.sense.meaning).font(.headline).foregroundStyle(.tint)
             WordDetails(term:card.sense.term,senses:session.dictionary.lookup(card.sense.term))
@@ -88,7 +88,7 @@ struct VocabularyView: View {
                     HStack {
                         Text(v.title).lineLimit(1)
                         Text("V\(v.number)").fixedSize()
-                    }.font(.caption).foregroundStyle(.secondary)
+                    }.font(.caption).foregroundStyle(Ink.secondaryText)
                     HStack {
                         Button { showOriginal = ChosenSpan(source:source) } label: {
                             Label(v.origin == .audio ? "回听原声" : "回看原文",systemImage:v.origin == .audio ? "waveform" : "arrow.uturn.backward")
@@ -135,7 +135,7 @@ struct OriginalView: View {
                         }
                         ForEach(revision.sentences) { line in
                             VStack(alignment:.leading,spacing:7) {
-                                Text(String(format:"%02d",line.id+1)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                                Text(String(format:"%02d",line.id+1)).font(.caption.monospacedDigit()).foregroundStyle(Ink.secondaryText)
                                 if let focus, anchored, String(line.id) == focus.sentence {
                                     Highlight(source:focus).accessibilityIdentifier("original.focus")
                                         .padding(14).frame(maxWidth:.infinity,alignment:.leading)

@@ -55,7 +55,7 @@ struct PageImport: View {
                 } footer: {
                     Text("导入可复制的文字和页码。请检查分栏与换行。扫描页可改用图片识别，PDF 文件不会另存。")
                 }
-                if let error { Text(error).foregroundStyle(.secondary).accessibilityIdentifier("pdf.problem") }
+                if let error { Text(error).foregroundStyle(Ink.secondaryText).accessibilityIdentifier("pdf.problem") }
                 Button(busy ? "正在提取…" : "提取英文") { extract() }
                     .disabled(busy).accessibilityIdentifier("pdf.extract")
             }.navigationTitle("选择讲义页码").navigationBarTitleDisplayMode(.inline)

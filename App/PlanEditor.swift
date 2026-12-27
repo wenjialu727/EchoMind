@@ -31,7 +31,7 @@ struct PlanEditor: View {
                         Button("停用计划，返回个人复习") { save(nil) }
                             .font(.subheadline).frame(maxWidth:.infinity)
                         Text("停用或换书都会保留作答记录。重新启用后按原定日期继续复习。")
-                            .font(.footnote).foregroundStyle(.secondary)
+                            .font(.footnote).foregroundStyle(Ink.secondaryText)
                     }
                 }.padding(18)
             }.background(Ink.canvas)
@@ -55,16 +55,16 @@ struct PlanEditor: View {
                             .font(.title2).foregroundStyle(.tint)
                         VStack(alignment:.leading,spacing:3) {
                             Text(book.title).font(.headline)
-                            Text(book.label).font(.caption).foregroundStyle(.secondary)
+                            Text(book.label).font(.caption).foregroundStyle(Ink.secondaryText)
                         }
                         Spacer()
                         Text("\(session.dictionary.catalog.count(book)) 词").font(.subheadline.monospacedDigit())
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Ink.secondaryText)
                     }.frame(minHeight:40).contentShape(Rectangle())
                 }.buttonStyle(.plain).accessibilityIdentifier("plan." + book.rawValue)
             }
             Text("按 ECDICT 标签筛选。六级增补去除四级已收词，综合词书合并两组。")
-                .font(.caption).foregroundStyle(.secondary).frame(maxWidth:.infinity,alignment:.leading)
+                .font(.caption).foregroundStyle(Ink.secondaryText).frame(maxWidth:.infinity,alignment:.leading)
         }.cardSurface()
     }
 
@@ -81,7 +81,7 @@ struct PlanEditor: View {
                     ForEach([5,10,20,30],id:\.self) { number in
                         Button { setLimit(number) } label: {
                             Text("\(number)").font(.subheadline.bold()).frame(maxWidth:.infinity,minHeight:38)
-                                .foregroundStyle(plan.limit == number ? Ink.actionText : Color.primary)
+                                .foregroundStyle(plan.limit == number ? Ink.actionText : Ink.bodyText)
                                 .background(plan.limit == number ? Color.accentColor : Color.accentColor.opacity(0.1),
                                             in:RoundedRectangle(cornerRadius:12))
                         }.accessibilityIdentifier("limit.\(number)")
@@ -103,7 +103,7 @@ struct PlanEditor: View {
                 }
             })).accessibilityIdentifier("plan.reviewOnly")
             Text("先完成到期复习，再使用新学名额。混合模式下名额互补，同一词义只安排一次。")
-                .font(.footnote).foregroundStyle(.secondary)
+                .font(.footnote).foregroundStyle(Ink.secondaryText)
         }.cardSurface()
     }
 
@@ -116,11 +116,11 @@ struct PlanEditor: View {
             Text(plan.pace.days.map { String($0) }.joined(separator:" → ") + " 天")
                 .font(.subheadline.bold()).foregroundStyle(.tint)
             Text("这是连续通过后的间隔。答错或使用提示会回到第一级，次日重练。调整节奏只影响之后的作答。")
-                .font(.footnote).foregroundStyle(.secondary)
+                .font(.footnote).foregroundStyle(Ink.secondaryText)
             Divider()
             Toggle("正式复习使用拼写题",isOn:$plan.spelling)
             Text("关闭时优先用确认过的原句辨义。缺少可靠选项时先回忆再自评。")
-                .font(.footnote).foregroundStyle(.secondary)
+                .font(.footnote).foregroundStyle(Ink.secondaryText)
         }.cardSurface()
     }
 
@@ -172,7 +172,7 @@ struct BookBrowser: View {
                 }
                 ProgressView(value:Double(count),total:Double(max(entries.count,1)))
                 Text("每个词头选一个义项起步。看过这个义项不代表掌握整词。")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(Ink.secondaryText)
                 TextField("搜索单词或释义",text:$search).textFieldStyle(.roundedBorder)
                     .textInputAutocapitalization(.never).autocorrectionDisabled().accessibilityIdentifier("library.search")
                 Picker("学习状态",selection:$filter) {
@@ -190,12 +190,12 @@ struct BookBrowser: View {
                                 VStack(alignment:.leading,spacing:4) {
                                     Text(sense.term).font(.system(.title3,design:.serif,weight:.semibold))
                                     Text(sense.part + "  " + sense.meaning).lineLimit(1).font(.subheadline)
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(Ink.secondaryText)
                                 }
                                 Spacer()
                                 if paused.contains(sense.id) { Image(systemName:"pause.circle") }
                                 else if learned[sense.id] != nil { Image(systemName:"checkmark.circle").foregroundStyle(.tint) }
-                                Image(systemName:"chevron.right").font(.caption).foregroundStyle(.secondary)
+                                Image(systemName:"chevron.right").font(.caption).foregroundStyle(Ink.secondaryText)
                             }.contentShape(Rectangle())
                         }.buttonStyle(.plain).accessibilityIdentifier("browse." + sense.id)
                     }.listStyle(.plain)
@@ -241,7 +241,7 @@ private struct BookDetail: View {
                         Text(row.title + " · 下次 " + row.next.formatted(.dateTime.month().day()))
                     } else { Text("还未正式学习") }
                     Text("暂停会让这个词义在所有计划中暂时退出队列，保留原有记录。")
-                        .font(.footnote).foregroundStyle(.secondary)
+                        .font(.footnote).foregroundStyle(Ink.secondaryText)
                     Button(paused ? "恢复学习" : "暂停此义项") {
                         do { try session.change { $0.pause(sense.id,paused:!paused) } }
                         catch { self.error = error.localizedDescription }
