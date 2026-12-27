@@ -39,8 +39,10 @@ public struct ListeningRange: Codable, Equatable, Sendable {
         guard valid(duration) else { throw MediaError.clip }
     }
     public func valid(_ duration: Double) -> Bool {
+        // Decimal timestamps can round in opposite directions (0.7 - 0.2).
+        // Allow one representable step at the boundary, not a whole display tick.
         duration.isFinite && start.isFinite && end.isFinite &&
-        start >= 0 && end <= duration && end - start >= 0.5
+        start >= 0 && end <= duration && end > start && end >= (start + 0.5).nextDown
     }
     public func restartIfNeeded(_ time: Double) -> Double { time < start || time >= end ? start : time }
 }

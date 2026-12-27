@@ -115,7 +115,8 @@ struct ListeningPanel: View {
                 .accessibilityLabel("播放位置").accessibilityIdentifier(controlID+".slider")
             if let range = engine.loop {
                 HStack {
-                    Label("片段 \(boundary(range.start)) – \(boundary(range.end))",systemImage:"repeat")
+                    let title = range == track.segment ? "材料共用片段" : "片段"
+                    Label("\(title) \(boundary(range.start)) – \(boundary(range.end))",systemImage:"repeat")
                         .accessibilityIdentifier(controlID+".loop")
                     Spacer()
                     Button("听全文") { engine.loop = nil; point = nil; message = nil; engine.seek(0) }
@@ -123,7 +124,7 @@ struct ListeningPanel: View {
                 }.font(.footnote.bold())
             } else if let saved = track.segment, point == nil {
                 Button { restore(saved) } label: {
-                    Label("回到片段 \(boundary(saved.start)) – \(boundary(saved.end))",systemImage:"repeat")
+                    Label("回到材料共用片段 \(boundary(saved.start)) – \(boundary(saved.end))",systemImage:"repeat")
                         .font(.footnote.bold()).frame(minHeight:36)
                 }.accessibilityIdentifier(controlID+".restore")
             }
@@ -139,11 +140,11 @@ struct ListeningPanel: View {
                             let range = try ListeningRange(start:point ?? 0,end:engine.position,duration:track.duration)
                             engine.loop = range
                             engine.seek(range.start)
-                            message = "已选片段，点播放循环试听"
+                            message = track.segment == nil ? "已选片段，点播放循环试听" : "记住后将替换本材料的共用片段"
                         } catch { message = error.localizedDescription }
                     }.disabled(point == nil).accessibilityIdentifier(controlID+".b")
                     Spacer(minLength:2)
-                    Button(engine.loop != nil ? "记住片段" : (point != nil ? "取消选段" : "清除记录")) {
+                    Button(engine.loop != nil ? "记住片段" : (point != nil ? "取消选段" : "清除共用片段")) {
                         if engine.loop == nil, point != nil {
                             point = nil
                             message = nil
@@ -152,7 +153,7 @@ struct ListeningPanel: View {
                         }
                         do {
                             try remember(engine.loop)
-                            message = engine.loop == nil ? "已清除片段记录" : "已记住 · 回看原文时可重听"
+                            message = engine.loop == nil ? "已清除本材料的共用片段" : "已记住 · 本材料的所有版本和收藏共用此片段"
                             expanded = false
                             point = nil
                         } catch { message = error.localizedDescription }
@@ -161,7 +162,7 @@ struct ListeningPanel: View {
                 }.buttonStyle(.bordered).font(.footnote.bold())
             }
             if let message { Text(message).font(.footnote).accessibilityIdentifier(controlID+".status") }
-            else if expanded { Text("用进度条设置起点和终点。每份材料可记住一个片段。").font(.footnote).foregroundStyle(Ink.secondaryText) }
+            else if expanded { Text("用进度条选段。本材料的所有版本和收藏共用最近记住的片段。").font(.footnote).foregroundStyle(Ink.secondaryText) }
             if let failure = engine.failure { Text(failure).font(.footnote).foregroundStyle(Ink.secondaryText) }
         }.padding(14).background(Ink.surface,in:RoundedRectangle(cornerRadius:16))
             .disabled(!engine.loaded || blocked)

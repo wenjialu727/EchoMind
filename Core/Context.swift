@@ -40,6 +40,35 @@ public struct ContextReply: Decodable, Sendable {
     public let choice: String?
     public let translation: String?
 
+    /// Compare complete glosses or explicitly listed alternatives, never arbitrary substrings.
+    /// Unknown paraphrases are still editable. A personal entry is never a provider choice.
+    public static func checked(_ data: Data, for request: ContextRequest, options: [Sense]) throws -> Self {
+        let shared = options.filter { !$0.id.hasPrefix("personal.") }
+        let reply = try checked(data,for:request,allowed:Set(shared.map(\.id)))
+        guard let gloss = reply.gloss else { return reply }
+        func key(_ text: String) -> String {
+            text.filter { !$0.isWhitespace && !"….,，、;；。!！?？“”‘’\"'「」『』".contains($0) }
+        }
+        let target = key(gloss)
+        func matches(_ option: Sense) -> Bool {
+            key(option.meaning) == target ||
+            option.meaning.split(whereSeparator:{ ",，;；、".contains($0) }).contains { key(String($0)) == target }
+        }
+        let conflict: Bool
+        if let id = reply.choice, let chosen = shared.first(where:{ $0.id == id }) {
+            conflict = !matches(chosen) && shared.contains(where:matches)
+        } else {
+            // Different bridge versions rank truncated lists differently. Without the exact
+            // window, a suggestion equal to an omitted entry must remain editable.
+            let eligible = shared.filter { $0.meaning.unicodeScalars.count <= 85 }
+            conflict = eligible.count <= 6 && eligible.contains { key($0.meaning) == target }
+        }
+        guard conflict else { return reply }
+        return Self(model:reply.model,status:"uncertain",gloss:nil,
+                    reason:"本句释义与候选选择矛盾，请对照原句手选或自填。",choice:nil,translation:nil)
+    }
+
+    /// Wire-format and ID validation. Interactive callers also supply meanings above.
     public static func checked(_ data: Data, for request: ContextRequest, allowed: Set<String>) throws -> Self {
         guard data.count <= 12288, let reply = try? JSONDecoder().decode(Self.self,from:data),
               !reply.model.isEmpty, reply.model.count < 60 else { throw ContextFailure.invalidResponse }
@@ -82,7 +111,7 @@ public enum ContextClient {
         return url.appendingPathComponent("v1/context")
     }
 
-    public static func fetch(_ request: ContextRequest, address: String, allowed: Set<String>) async throws -> ContextReply {
+    public static func fetch(_ request: ContextRequest, address: String, options: [Sense]) async throws -> ContextReply {
         guard request.sentence.utf16.count <= 500, (request.term?.utf16.count ?? 0) <= 72 else {
             throw ContextFailure.tooLong
         }
@@ -104,7 +133,7 @@ public enum ContextClient {
             let (data,response) = try await session.data(for:outgoing)
             try Task.checkCancellation()
             guard let http = response as? HTTPURLResponse, http.statusCode == 200 else { throw ContextFailure.unavailable }
-            return try ContextReply.checked(data,for:request,allowed:allowed)
+            return try ContextReply.checked(data,for:request,options:options)
         } catch let failure as ContextFailure { throw failure }
         catch { throw ContextFailure.unavailable }
     }

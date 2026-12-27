@@ -5,6 +5,7 @@ public enum Response: Sendable {
     case choice(String)
     case recall(Bool)
     case spelling(String)
+    case giveUp
 }
 
 public struct Lesson: Identifiable, Equatable, Codable, Sendable {
@@ -16,6 +17,9 @@ public struct Lesson: Identifiable, Equatable, Codable, Sendable {
     public let options: [Sense]
     public private(set) var hinted = false
     public private(set) var revealed = false
+    private var previouslyRevealed: Bool?
+    public var answerSeen: Bool { previouslyRevealed == true }
+    public var canGiveUp: Bool { format == .choice || format == .spelling }
 
     init(item: StudyItem, using reading: Reading, date: Date, drill: Drill?, spell: Bool) {
         self.id = UUID().uuidString
@@ -45,6 +49,10 @@ public struct Lesson: Identifiable, Equatable, Codable, Sendable {
 
     mutating func restoreHelp() { hinted = true }
 
+    mutating func restoreReveal() {
+        if canGiveUp { previouslyRevealed = true }
+    }
+
     public var hint: String {
         if format == .spelling {
             let parts: [Substring] = item.sense.term.split(separator:" ")
@@ -62,15 +70,26 @@ public struct Lesson: Identifiable, Equatable, Codable, Sendable {
               source.resolve(revision:source.revision,sentence:source.sentence,text:source.snapshot) != nil,
               Reading.normalize(source.selected) == Reading.normalize(item.sense.term) else { return nil }
         let sentence = source.snapshot.precomposedStringWithCanonicalMapping
+        guard let masked = maskedText(sentence), masked != sentence else { return nil }
+        return masked
+    }
+
+    /// A learner may have copied the English expression into a personal gloss.
+    /// Mask only the pre-answer display; never edit their saved text.
+    public var spellingMeaning: String {
+        guard format == .spelling else { return item.sense.meaning }
+        return maskedText(item.sense.meaning.precomposedStringWithCanonicalMapping) ?? "______"
+    }
+
+    private func maskedText(_ sentence: String) -> String? {
         let parts = Reading.normalize(item.sense.term).split(separator:" ").map {
             NSRegularExpression.escapedPattern(for:String($0)).replacingOccurrences(of:"'",with:"['’]")
         }
         guard !parts.isEmpty else { return nil }
         let pattern = #"(?<![\p{Latin}\p{M}])"# + parts.joined(separator:#"\s+"#) + #"(?![\p{Latin}\p{M}])"#
         guard let regex = try? NSRegularExpression(pattern:pattern,options:.caseInsensitive) else { return nil }
-        let masked = regex.stringByReplacingMatches(in:sentence,range:NSRange(sentence.startIndex...,in:sentence),
-                                                   withTemplate:"______")
-        return masked == sentence ? nil : masked
+        return regex.stringByReplacingMatches(in:sentence,range:NSRange(sentence.startIndex...,in:sentence),
+                                               withTemplate:"______")
     }
 
     public func example(in reading: Reading) -> String? {
@@ -92,6 +111,35 @@ public struct StudyResult: Codable, Equatable, Sendable {
     public let success: Bool
     public let picked: String?
     public let attempt: Attempt?
+    public internal(set) var gaveUp: Bool?
+}
+
+/// A page of the current practice pool. A different pool gets fresh ranges.
+public struct PracticeBatch: Sendable {
+    private static let size = 30
+    public let items: [StudyItem]
+    public let page: Int
+    public let total: Int
+    public let pageCount: Int
+    public var hasNext: Bool { page >= 0 && page < pageCount - 1 }
+    public var rangeLabel: String { rangeLabel(for:page) }
+
+    public func rangeLabel(for index: Int) -> String {
+        guard (0..<pageCount).contains(index) else { return "" }
+        let first = index * Self.size + 1, last = min(total,first + Self.size - 1)
+        return first == last ? String(first) : "\(first)–\(last)"
+    }
+
+    init(pool: [StudyItem], page: Int) {
+        self.total = pool.count
+        self.page = page
+        self.pageCount = (pool.count + Self.size - 1) / Self.size
+        if (0..<pageCount).contains(page) {
+            items = Array(pool.dropFirst(page * Self.size).prefix(Self.size))
+        } else {
+            items = []
+        }
+    }
 }
 
 extension Notebook {
@@ -130,6 +178,11 @@ extension Notebook {
         Lesson(item:item,using:reading,date:date,drill:kind,spell:kind == .spelling)
     }
 
+    public func practiceBatch(_ kind: Drill, using reading: Reading, on date: Date, page: Int = 0,
+                              calendar: Calendar = .current) -> PracticeBatch {
+        PracticeBatch(pool:practiceItems(kind,using:reading,on:date,calendar:calendar),page:page)
+    }
+
     /// Persist the actual question and shuffled options before presenting them.
     public mutating func begin(using reading: Reading, on date: Date, calendar: Calendar = .current) throws -> Lesson {
         let daily = agenda(using:reading.catalog,on:date,calendar:calendar)
@@ -137,6 +190,12 @@ extension Notebook {
         guard let head = daily.queue.first else { throw PlanError.empty }
         var lesson = Lesson(item:head,using:reading,date:date,drill:nil,spell:plan?.spelling == true)
         if study == nil { study = StudyState() }
+        study?.discardPending()
+        if let reveals = study?.revealedAt {
+            let today = reveals.filter { calendar.isDate($0.value,inSameDayAs:date) }
+            study?.revealedAt = today.isEmpty ? nil : today
+            if today[head.id] != nil { lesson.restoreReveal() }
+        }
         if let helped = study?.helpDay, calendar.isDate(helped,inSameDayAs:date),
            study?.assisted?.contains(head.id) == true {
             lesson.restoreHelp()
@@ -183,6 +242,7 @@ extension Notebook {
             }
         }
         var choice: String?, picked: String?, rating: Rating?, typed: String?
+        var gaveUp: Bool?
         let success: Bool
         switch (lesson.format,value) {
         case (.introduction,.rating(let response)):
@@ -203,26 +263,30 @@ extension Notebook {
             typed = normalized
             picked = normalized
             success = normalized == Reading.normalize(sense.term)
+        case (.choice,.giveUp), (.spelling,.giveUp):
+            gaveUp = true
+            success = false
         default: throw StudyError.meaning
         }
         if lesson.drill != nil {
             guard study?.exercises.contains(where:{ $0.lessonID == lesson.id }) != true else { throw StudyError.recorded }
             if study == nil { study = StudyState() }
             study?.exercises.append(Exercise(lessonID:lesson.id,senseID:item.id,date:date,success:success,
-                                            hinted:lesson.hinted,format:lesson.format,attemptID:last?.id))
-            return StudyResult(success:success,picked:picked,attempt:nil)
+                                            hinted:lesson.hinted,format:lesson.format,attemptID:last?.id,gaveUp:gaveUp))
+            return StudyResult(success:success,picked:picked,attempt:nil,gaveUp:gaveUp)
         }
-        let detail = StudyDetail(sense:sense,format:lesson.format,rating:rating,hinted:lesson.hinted,typed:typed)
+        let detail = StudyDetail(sense:sense,format:lesson.format,rating:rating,hinted:lesson.hinted,typed:typed,
+                                 gaveUp:gaveUp,answerSeen:lesson.answerSeen ? true : nil)
         let row = try record(senseID:item.id,source:item.source,success:success,choice:choice,detail:detail,
                              date:date,calendar:calendar)
         study?.pending = nil
-        return StudyResult(success:success,picked:picked,attempt:row)
+        return StudyResult(success:success,picked:picked,attempt:row,gaveUp:gaveUp)
     }
 
     mutating func record(senseID: String, source: SourceAnchor?, success: Bool, choice: String?,
                          detail: StudyDetail?, date: Date, calendar: Calendar) throws -> Attempt {
         let previous = attempts.last { $0.senseID == senseID }?.streak ?? 0
-        let advance = success && detail?.hinted != true
+        let advance = success && detail?.assisted != true
         let level = advance ? min(previous + 1,5) : 0
         let gap = (plan?.pace ?? .regular).days[max(0,level-1)]
         guard let next = calendar.date(byAdding:.day,value:gap,to:calendar.startOfDay(for:date))

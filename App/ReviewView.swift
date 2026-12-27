@@ -6,6 +6,8 @@ struct ReviewView: View {
     @Environment(\.scenePhase) private var phase
     @State private var now = Date()
     @State private var round: StudyRound?
+    @State private var batchMenu: BatchMenu?
+    @State private var selection: (drill: Drill, page: Int)?
     @State private var settings = false
     @State private var catalogue = false
     @State private var error: String?
@@ -15,6 +17,12 @@ struct ReviewView: View {
         let revision: Revision
         let source: SourceAnchor
         var id: SourceAnchor { source }
+    }
+
+    private struct BatchMenu: Identifiable {
+        let drill: Drill
+        let first: PracticeBatch
+        var id: Drill { drill }
     }
 
     var body: some View {
@@ -73,6 +81,7 @@ struct ReviewView: View {
             .sheet(isPresented:$settings) { PlanEditor(initial:session.book.plan) }
             .sheet(isPresented:$catalogue) { BookBrowser(initial:session.book.plan?.book ?? .basic) }
             .sheet(item:$showRecord) { item in OriginalView(revision:item.revision,focus:item.source) }
+            .sheet(item:$batchMenu,onDismiss:openSelection) { menu in batchPicker(menu) }
             .fullScreenCover(item:$round,onDismiss:{ now = Date() }) { data in StudyPlayer(round:data) }
             .problem($error)
         }
@@ -93,8 +102,8 @@ struct ReviewView: View {
             Text(plan.limit == 0 ? "已暂停新学，保留所有到期复习" :
                     "每日新学上限 \(plan.limit) 项" + (plan.mode == .mixed ? " · 个人优先 \(plan.preferred) 项" : ""))
                 .font(.subheadline)
-            if let item = agenda.queue.first {
-                Label("下一项 · \(item.sense.term) · \(item.label)",systemImage:"arrow.right.circle")
+            if let preview = agenda.nextPreview {
+                Label(preview,systemImage:"arrow.right.circle")
                     .lineLimit(2).font(.footnote).foregroundStyle(Ink.secondaryText).accessibilityIdentifier("study.next")
             }
         }.cardSurface()
@@ -120,7 +129,7 @@ struct ReviewView: View {
                 drillButton(.spelling,"keyboard",enabled:true)
                 }
             }
-            Text("加练不改变首答和复习日期。今天已订正 \(agenda.corrected) 项。")
+            Text("加练不改变首答和复习日期。今日首答待巩固的项目中，\(agenda.corrected) 项曾在加练中通过（含提示）。")
                 .font(.caption).foregroundStyle(Ink.secondaryText)
         }
     }
@@ -137,16 +146,23 @@ struct ReviewView: View {
 
     private func records(_ agenda: Agenda) -> some View {
         let answered = agenda.today
+        let assisted = answered.filter { $0.success && $0.detail?.assisted == true }.count
         return LazyVStack(alignment:.leading,spacing:12) {
             Text("今天的记录").font(.title3.bold())
-            Text("独立答对 \(answered.filter(\.independent).count) · 提示后答对 \(answered.filter { $0.success && $0.detail?.hinted == true }.count) · 待巩固 \(answered.filter(\.weak).count)")
+            Text("独立答对 \(answered.filter(\.independent).count) 项 · 待巩固 \(answered.filter(\.weak).count) 项")
                 .font(.footnote).foregroundStyle(Ink.secondaryText)
+            if assisted > 0 {
+                Text("其中 \(assisted) 项看过提示或答案后答对，仍计入待巩固。")
+                    .font(.footnote).foregroundStyle(Ink.secondaryText)
+            }
             ForEach(answered.reversed()) { row in
+                let term = row.detail?.sense.term ?? row.source?.selected ?? "历史词义"
+                let hidden = agenda.hidesForSpelling(term)
                 HStack(spacing:10) {
                     VStack(alignment:.leading,spacing:5) {
-                        Text(row.detail?.sense.term ?? row.source?.selected ?? "历史词义")
+                        Text(hidden ? "还有同词拼写待答" : term)
                             .font(.system(.headline,design:.serif))
-                        if let meaning = row.detail?.sense.meaning {
+                        if !hidden, let meaning = row.detail?.sense.meaning {
                             Text(meaning).lineLimit(2).font(.subheadline)
                         }
                         Text("下次 \(row.next.formatted(.dateTime.month().day()))").font(.caption).foregroundStyle(Ink.secondaryText)
@@ -154,7 +170,7 @@ struct ReviewView: View {
                     Spacer()
                     Text((row.isNew ? "新学 · " : "") + row.title).font(.subheadline.bold())
                         .foregroundStyle(row.weak ? Ink.attention : Color.accentColor)
-                    if let source = row.source, let version = session.book.revision(source.revision) {
+                    if !hidden, let source = row.source, let version = session.book.revision(source.revision) {
                         Button { showRecord = RevisionFocus(revision:version,source:source) } label: {
                             Image(systemName:"arrow.uturn.backward").frame(width:30,height:38)
                         }.accessibilityLabel("回看原句")
@@ -165,9 +181,14 @@ struct ReviewView: View {
     }
 
     private func weaknesses(_ agenda: Agenda) -> some View {
-        LazyVStack(alignment:.leading,spacing:10) {
+        let visible = agenda.weak.filter { !agenda.hidesForSpelling($0.sense.term) }
+        return LazyVStack(alignment:.leading,spacing:10) {
             Text("待巩固 · \(agenda.weak.count)").font(.title3.bold())
-            ForEach(agenda.weak) { item in
+            if visible.count < agenda.weak.count {
+                Text("其中 \(agenda.weak.count - visible.count) 项有拼写待答，提交后再显示词卡。")
+                    .font(.footnote).foregroundStyle(Ink.secondaryText)
+            }
+            ForEach(visible) { item in
                 HStack {
                     Text(item.sense.term).font(.system(.headline,design:.serif))
                     Text(item.sense.meaning).font(.subheadline).lineLimit(2)
@@ -178,20 +199,56 @@ struct ReviewView: View {
         }
     }
 
-    private func start(_ drill: Drill? = nil, only item: StudyItem? = nil) {
+    private func batchPicker(_ menu: BatchMenu) -> some View {
+        NavigationStack {
+            List(0..<menu.first.pageCount,id:\.self) { page in
+                Button {
+                    selection = (menu.drill,page)
+                    batchMenu = nil
+                } label: {
+                    HStack {
+                        Text("第 \(menu.first.rangeLabel(for:page)) 项")
+                        Spacer()
+                        Image(systemName:"chevron.right").foregroundStyle(Ink.secondaryText)
+                    }.frame(minHeight:44).contentShape(Rectangle())
+                }.accessibilityIdentifier("batch.\(page)")
+            }
+            .navigationTitle("\(menu.drill.title) · 选批次")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement:.cancellationAction) {
+                Button("取消") { batchMenu = nil }
+            } }
+        }.presentationDetents([.medium,.large])
+    }
+
+    private func openSelection() {
+        guard let selected = selection else { return }
+        selection = nil
+        start(selected.drill,page:selected.page)
+    }
+
+    private func start(_ drill: Drill? = nil, only item: StudyItem? = nil, page: Int? = nil) {
         guard round == nil else { return }
         do {
             let dictionary = session.dictionary
             let date = Date()
             if let drill {
-                let available = session.book.practiceItems(drill,using:dictionary,on:date)
-                let items = item == nil ? Array(available.prefix(30)) : available.filter { $0.id == item?.id }
-                guard let first = items.first else { throw PlanError.empty }
-                round = StudyRound(first:session.book.practice(first,kind:drill,using:dictionary,on:date),
-                                   tail:Array(items.dropFirst()))
+                if let item {
+                    let pool = session.book.practiceItems(drill,using:dictionary,on:date)
+                    guard let active = pool.first(where:{ $0.id == item.id }) else { throw PlanError.changed }
+                    round = StudyRound(first:session.book.practice(active,kind:drill,using:dictionary,on:date))
+                    return
+                }
+                let batch = session.book.practiceBatch(drill,using:dictionary,on:date,page:page ?? 0)
+                if page == nil && batch.pageCount > 1 {
+                    batchMenu = BatchMenu(drill:drill,first:batch)
+                    return
+                }
+                guard let first = batch.items.first else { throw PlanError.empty }
+                round = StudyRound(first:session.book.practice(first,kind:drill,using:dictionary,on:date),batch:batch)
             } else {
                 let lesson = try session.change { try $0.begin(using:dictionary,on:date) }
-                round = StudyRound(first:lesson,tail:[])
+                round = StudyRound(first:lesson)
             }
         } catch { self.error = error.localizedDescription; now = Date() }
     }

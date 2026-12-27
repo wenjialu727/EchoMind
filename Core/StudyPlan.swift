@@ -93,9 +93,20 @@ public struct StudyState: Codable, Equatable, Sendable {
     // A plan edit may replace the question. Help already used today still counts.
     var helpDay: Date?
     var assisted: Set<String>?
+    // Only an abandoned, already flipped card can become an objective test again today.
+    // Derive this from pending so that a card flipped by an older build is covered too.
+    var revealedAt: [String:Date]?
     public internal(set) var paused = Set<String>()
     public internal(set) var exercises: [Exercise] = []
     public init() {}
+
+    mutating func discardPending() {
+        if let pending, pending.revealed {
+            if revealedAt == nil { revealedAt = [:] }
+            revealedAt?[pending.item.id] = pending.date
+        }
+        pending = nil
+    }
 }
 
 public enum Rating: String, CaseIterable, Codable, Sendable {
@@ -139,6 +150,9 @@ public struct StudyDetail: Codable, Equatable, Sendable {
     public let rating: Rating?
     public let hinted: Bool
     public let typed: String?
+    public internal(set) var gaveUp: Bool?
+    public internal(set) var answerSeen: Bool?
+    public var assisted: Bool { hinted || answerSeen == true }
 }
 
 public struct Exercise: Codable, Equatable, Sendable {
@@ -149,14 +163,17 @@ public struct Exercise: Codable, Equatable, Sendable {
     public let hinted: Bool
     public let format: TestFormat
     public let attemptID: String?
+    public internal(set) var gaveUp: Bool?
 }
 
 extension Attempt {
     public var isNew: Bool { detail?.format == .introduction }
-    public var weak: Bool { !success || detail?.hinted == true }
+    public var weak: Bool { !success || detail?.assisted == true }
     public var independent: Bool { !isNew && !weak && (choice != nil || detail?.format == .spelling) }
     public var title: String {
+        if detail?.gaveUp == true { return "未掌握" }
         if let rating = detail?.rating { return rating.title }
+        if detail?.answerSeen == true { return success ? "揭晓后答对" : "揭晓后未通过" }
         if detail?.hinted == true { return success ? "提示后答对" : "提示后未通过" }
         if detail?.format == .spelling { return success ? "拼写正确" : "拼写错误" }
         if choice == nil { return success ? "自评记得" : "自评待巩固" }
@@ -188,6 +205,15 @@ public struct Agenda: Sendable {
     public let canRecap: Bool
     public let canSpell: Bool
     public let resumed: Bool
+    fileprivate let spellingTerms: Set<String>
+    public func hidesForSpelling(_ term: String) -> Bool {
+        !spellingTerms.isEmpty && spellingTerms.contains(Reading.normalize(term))
+    }
+    public var nextPreview: String? {
+        guard let item = due.first ?? fresh.first else { return nil }
+        let title = hidesForSpelling(item.sense.term) ? TestFormat.spelling.title : item.sense.term
+        return "下一项 · \(title) · \(item.label)"
+    }
     public var queue: [StudyItem] { due + fresh }
     public var learned: Int { today.filter(\.isNew).count }
     public var reviewed: Int { today.count - learned }
@@ -211,13 +237,13 @@ extension Notebook {
         if value == plan { return }
         if study == nil { study = StudyState() }
         study?.plan = value
-        study?.pending = nil
+        study?.discardPending()
     }
 
     public mutating func pause(_ id: String, paused: Bool) {
         if study == nil { study = StudyState() }
         if paused { study?.paused.insert(id) } else { study?.paused.remove(id) }
-        if study?.pending?.item.id == id { study?.pending = nil }
+        if study?.pending?.item.id == id { study?.discardPending() }
     }
 
     public var historyBySense: [String:Attempt] {
@@ -312,6 +338,7 @@ extension Notebook {
                       corrected:corrected,covered:covered,total:words.count,
                       canRecap:today.contains { active[$0.senseID] != nil },
                       canSpell:active.values.contains { $0.source != nil || previous[$0.id] != nil },
-                      resumed:resumed)
+                      resumed:resumed,
+                      spellingTerms:plan?.spelling == true ? Set(waiting.map { Reading.normalize($0.sense.term) }) : [])
     }
 }

@@ -8,14 +8,18 @@ public struct LexicalEntry: Sendable {
     public let tags: [String]
     public let usage: String?
 
+    public static func splitGloss(_ gloss: String) -> (part: String, meaning: String) {
+        let parts = gloss.split(separator:" ",maxSplits:1)
+        let tagged = parts.count == 2 && parts[0].hasSuffix(".") && parts[0].count < 8
+        return tagged ? (String(parts[0]),String(parts[1])) : ("释",gloss)
+    }
+
     func senses(for key: String) -> [Sense] {
         glosses.enumerated().compactMap { i, gloss in
-            let parts = gloss.split(separator:" ",maxSplits:1)
-            let tagged = parts.count == 2 && parts[0].hasSuffix(".") && parts[0].count < 8
-            let meaning = tagged ? String(parts[1]) : gloss
+            let (part,meaning) = Self.splitGloss(gloss)
             guard !meaning.isEmpty else { return nil }
             return Sense(id:"dict.1.\(key).\(word).\(i)",term:key,
-                         part:tagged ? String(parts[0]) : "释",meaning:meaning,
+                         part:part,meaning:meaning,
                          clue:word == key ? "" : "原形 · " + word)
         }
     }

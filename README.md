@@ -47,13 +47,32 @@ EchoMind 帮助英语学习者记住一个表达在特定语境中的意思。�
 
 ## 运行和复验
 
-首次准备先在仓库根目录执行 `python3 Tools/build_lexicon.py`。脚本校验固定版本的公开 CSV，生成 `Resources/English.elex` 和 `Resources/Exam.json`。也可用 `--source 文件路径` 提供哈希一致的本地 CSV。iOS 工程生成前还需执行 `python3 Tools/prepare_speech.py`，校验离线英文模型与 whisper.cpp 的设备及模拟器框架。后续在同一工作区可断网构建。Windows 用 `python`。
+### 已含工程和资源的解压目录
 
-- iOS 17 或更高版本。在 Mac 上用 XcodeGen 2.49.1 执行 `xcodegen generate`，打开 `EchoMind.xcodeproj`，选择 EchoMind 和 iPhone 模拟器。签名和真机验证需单独处理。
+在 Mac 上解压完整目录，保留 `EchoMind.xcodeproj`、`Resources` 和 `Vendor` 的相对位置。**直接运行**时用 Xcode 打开 `EchoMind.xcodeproj`，选择 EchoMind 方案和已安装的 iOS 17 或更高版本 iPhone 模拟器，按 ⌘R。无需 Git、XcodeGen 或测试音频。真机需要另行签名。
+
+**复验完整 iOS 测试**时，在解压目录根部用终端执行下列命令。需要已选定的完整 Xcode、Python 3、macOS 的 `say`、`afconvert` 和本机英文语音。脚本会选择可用的 iPhone 模拟器，设置外观、状态栏及测试剪贴板，建议使用专用测试模拟器。
+
+```sh
+bash Tools/ios.sh offline
+LAYOUT=compact bash Tools/ios.sh offline
+```
+
+第一条优先选常规屏浅色，第二条优先选小屏深色。每次运行独立输出到终端显示的 `build/offline-*` 目录。查看 `revision.txt` 核对实际机型，查看 `tests.log` 和 `Tests.xcresult` 核对测试与能力探针。
+
+脚本直接使用随包工程和本地资源，不下载依赖或启动模型服务。它先构建 Debug 测试产物，再合成听力样本和朗读样本，分别放入 Debug 应用和单元测试包，随后执行测试。直接按 ⌘U 不会准备这两份录音。若默认语音不适合英语，先用 `say -v '?'` 查看已安装语音，再用 `ECHO_TEST_VOICE=Samantha bash Tools/ios.sh offline` 指定其中的英文语音。样本不会加入 Release。
+
+联网时，既有的公开词典能力测试会尝试查询固定词 apple。断网时该探针可能报告跳过，语境测试会检查服务不可用时的交互。听力测试仍须完成本机转写、校对、选段、重启和回听。
+
+### 从源码仓库准备
+
+首次准备先在仓库根目录执行 `python3 Tools/build_lexicon.py`。脚本校验固定版本的公开 CSV，生成 `Resources/English.elex` 和 `Resources/Exam.json`。也可用 `--source 文件路径` 提供哈希一致的本地 CSV。iOS 工程生成前还需执行 `python3 Tools/prepare_speech.py`，校验离线英文模型与 whisper.cpp 的设备及模拟器框架。Windows 用 `python`。
+
+- 在 Mac 上用 XcodeGen 2.49.1 执行 `xcodegen generate`。工程和资源齐备后，同样可以按上面的步骤断网运行或复验。
 - Windows 试用需 Docker Desktop、Python 3.11 及已准备好的 `swift:6.1.2-noble` 镜像。双击 `Tools/TryEchoMind.cmd`，或执行 `python Tools/trial.py` 打开本机试用。试用页与 iOS 共用 Swift 核心，但采用临时数据文件与桌面交互。音频需要 FFmpeg 和 `python Tools/prepare_speech.py --windows` 准备的本地识别器，文字 PDF 需要 pypdf，图片需要 RapidOCR，语境功能需要已安装的 Ollama 和 qwen2.5:3b。不会自动安装模型或调用付费服务。关闭进程或闲置 20 分钟后，临时容器及记录会一并移除。
 - 执行 `python Tools/local.py` 断网运行 Swift 测试、语法检查和样文校验，执行 `python Tools/trial.py --test` 检查完整学习过程。macOS 或 Linux 也可运行 `swift test`。本机检查不能代替 iOS 编译和手势验证。
 - Windows 可选执行 `Tools/desktop_probes.ps1`，需要已安装的英文系统语音、FFmpeg 和 ffprobe。脚本合成自编的英文片段，在指定时间点解码并校验音量，仅向公开词典请求固定词 apple。再执行 `python Tools/media_check.py`，可生成本地听力与讲义样本，在试用首页点「导入示例音频」。
-- macOS 集成测试用 `bash Tools/ios.sh`。标准托管运行器分别检查常规屏浅色、小屏深色，并保存提交、机型、日志、原始截图、工程和模拟器发布包。
+- 在包含 `.git` 的源码仓库中，`bash Tools/ios.sh` 按 CI 流程准备依赖、生成工程、运行测试及构建常规屏模拟器发布包。无 `.git` 的完整解压目录默认走上面的 `offline` 测试流程。
 
 ### 核对模拟器证据
 

@@ -86,6 +86,7 @@ struct DictionaryNote: View {
 struct WordDetails: View {
     let term: String
     let senses: [Sense]
+    var editGloss: ((String) -> Void)? = nil
     @EnvironmentObject private var session: StudySession
 
     var body: some View {
@@ -99,7 +100,20 @@ struct WordDetails: View {
                 VStack(alignment:.leading,spacing:8) {
                     ForEach(entries,id:\.word) { item in
                         Text([item.word,item.phonetic.isEmpty ? "" : "/\(item.phonetic)/"].joined(separator:"  ")).bold()
-                        ForEach(Array(item.glosses.enumerated()),id:\.offset) { _, line in Text(line) }
+                        ForEach(Array(item.glosses.enumerated()),id:\.offset) { _, line in
+                            if let editGloss {
+                                Button { editGloss(LexicalEntry.splitGloss(line).meaning) } label: {
+                                    HStack(alignment:.firstTextBaseline) {
+                                        Text(line).foregroundStyle(Ink.bodyText)
+                                            .multilineTextAlignment(.leading)
+                                        Spacer(minLength:8)
+                                        Image(systemName:"square.and.pencil")
+                                    }.frame(minHeight:44)
+                                }.accessibilityHint("填入本句义，编辑后再确认")
+                            } else {
+                                Text(line)
+                            }
+                        }
                         Text(["résumé","cliché"].contains(item.word) ? "EchoMind 补写" : "ECDICT")
                             .font(.caption).foregroundStyle(Ink.secondaryText)
                         if let usage = item.usage, let gap = usage.firstIndex(of:" ") {
@@ -155,13 +169,14 @@ struct ContextPanel: View {
                 }
                 Spacer()
                 Button { settings = true } label: {
-                    Image(systemName:"slider.horizontal.3").frame(minWidth:30,minHeight:32)
+                    Image(systemName:"slider.horizontal.3").frame(minWidth:44,minHeight:44)
                 }.accessibilityLabel("语言服务设置")
             }.font(.subheadline.bold())
             if let reply {
                 VStack(alignment:.leading,spacing:8) {
-                    Text(reply.model + "  ·  " + (reply.status == "uncertain" ? "语境不足，请手选" : "AI 建议，仅供参考"))
+                    Text(reply.model + "  ·  " + (reply.status == "uncertain" ? "请手选或填写本句义" : "AI 建议，仅供参考"))
                         .font(.caption.weight(.medium)).foregroundStyle(Ink.secondaryText)
+                        .accessibilityIdentifier(reply.status == "uncertain" ? "context.uncertain" : "context.model")
                     if let gloss = reply.gloss { Text(gloss).font(.headline).foregroundStyle(.tint) }
                     if let reason = reply.reason { Text(reason).font(.subheadline) }
                     if let translation = reply.translation {
@@ -169,11 +184,15 @@ struct ContextPanel: View {
                     }
                     if let gloss = reply.gloss {
                         let matching = options.first { $0.id == reply.choice }
-                        Button(matching == nil ? "填入「\(gloss)」后编辑" : "选中「\(matching?.meaning ?? "")」") {
-                            apply(matching?.id,gloss)
+                        let exact = matching?.meaning == gloss
+                        Button(exact ? "选中「\(gloss)」" : "填入本句义「\(gloss)」后编辑") {
+                            apply(exact ? matching?.id : nil,gloss)
                         }.font(.subheadline.bold()).accessibilityIdentifier("context.apply")
-                        if let matching, matching.meaning != gloss {
-                            Button("只填入本句义「\(gloss)」") { apply(nil,gloss) }.font(.subheadline)
+                        if let matching, !exact {
+                            Button("选用词典原义「\(matching.meaning)」") {
+                                apply(matching.id,matching.meaning)
+                            }.font(.subheadline)
+                                .accessibilityIdentifier("context.dictionary")
                         }
                     }
                 }.cardSurface()
@@ -190,7 +209,7 @@ struct ContextPanel: View {
         .task(id:requestID) {
             guard let token = requestID else { return }
             do {
-                let result = try await ContextClient.fetch(input,address:address,allowed:Set(options.map(\.id)))
+                let result = try await ContextClient.fetch(input,address:address,options:options)
                 guard !Task.isCancelled, requestID == token else { return }
                 reply = result
             } catch {

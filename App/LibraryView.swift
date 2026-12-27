@@ -158,6 +158,15 @@ struct MaterialEditor: View {
 
     private var changed: Bool { draft != nil || text != (original?.body ?? "") || name != (original?.title ?? "") }
     private var hasDraft: Bool { changed || cleared != nil }
+    private var saveNote: String {
+        if let draft { return draft.saveNote }
+        guard let original else { return "仅保存在本机" }
+        switch original.origin {
+        case .image: return "另存新版，保留原图、旧文和收藏"
+        case .audio: return "另存新版，保留原声、旧文和收藏"
+        default: return "保存为新版本，保留旧文和收藏"
+        }
+    }
 
     var body: some View {
         NavigationStack {
@@ -175,7 +184,7 @@ struct MaterialEditor: View {
                     Text("英文正文").font(.headline)
                     Spacer()
                     if !text.isEmpty {
-                        Button("清空") { cleared = text; text = "" }.font(.subheadline)
+                        Button("清空正文") { cleared = text; text = "" }.font(.subheadline)
                             .accessibilityIdentifier("editor.clear")
                     } else if let backup = cleared {
                         Button("撤销清空") { text = backup; cleared = nil }.font(.subheadline.bold())
@@ -192,7 +201,7 @@ struct MaterialEditor: View {
                     .focused($focus,equals:.body).accessibilityIdentifier("editor.text")
                     .padding(10).background(Ink.surface,in:RoundedRectangle(cornerRadius:15))
                 HStack {
-                    Text(original == nil ? "仅保存在本机" : "保存为新版本，保留旧文和收藏")
+                    Text(saveNote).accessibilityIdentifier("editor.saveNote")
                     Spacer()
                     Text("\(text.count) / 20000").monospacedDigit()
                 }.font(.caption).foregroundStyle(Ink.secondaryText)

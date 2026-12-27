@@ -2,6 +2,20 @@ import XCTest
 import EchoCore
 
 final class MediaTests: XCTestCase {
+    func testHalfSecondBoundaryUsesTimestampPrecision() throws {
+        for tick in 0...1795 {
+            let start = Double(tick) / 10
+            let end = Double(tick + 5) / 10
+            let range = try ListeningRange(start:start,end:end,duration:180)
+            XCTAssertEqual(range.start,start)
+            XCTAssertEqual(range.end,end)
+            XCTAssertThrowsError(try ListeningRange(start:start,end:end - 0.000_001,duration:180))
+        }
+        XCTAssertNoThrow(try ListeningRange(start:0.07,end:0.57,duration:1))
+        XCTAssertThrowsError(try ListeningRange(start:0.7,end:1.2,duration:1.199))
+        XCTAssertThrowsError(try ListeningRange(start:0.2,end:.infinity,duration:180))
+    }
+
     func testListeningSegmentAndOldTranscriptSurviveCorrections() throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at:url) }

@@ -222,6 +222,190 @@ final class StudyTests: XCTestCase {
         XCTAssertEqual(changed.today.count,2)
     }
 
+    func testSpellingPreviewAndRevealFollowThePendingSenseOnly() throws {
+        let d = try small()
+        var b = Notebook()
+        var plan = StudyPlan(mode:.exam,limit:2,preferred:0)
+        try b.configure(plan,using:d.catalog)
+        XCTAssertEqual(b.agenda(using:d.catalog,on:date,calendar:calendar).nextPreview,"下一项 · address · 考试词书")
+        _ = try rate(&b,d,.unknown)
+        _ = try rate(&b,d,.known)
+        let recall = try b.begin(using:d,on:day(1),calendar:calendar)
+        XCTAssertEqual(recall.format,.recall)
+        let seen = try b.help(recall,on:day(1),calendar:calendar)
+        XCTAssertTrue(seen.revealed)
+        // This record contains none of the new optional fields, like an older pending card.
+        let data = try JSONEncoder().encode(b)
+        XCTAssertFalse(String(decoding:data,as:UTF8.self).contains("revealedAt"))
+        b = try JSONDecoder().decode(Notebook.self,from:data)
+        plan.spelling = true
+        try b.configure(plan,using:d.catalog)
+        let preview = b.agenda(using:d.catalog,on:day(1),calendar:calendar)
+        XCTAssertEqual(preview.nextPreview,"下一项 · 拼写练习 · 考试词书")
+        XCTAssertTrue(preview.hidesForSpelling("ADDRESS"))
+        XCTAssertFalse(preview.hidesForSpelling("file"))
+        let q = try b.begin(using:d,on:day(1),calendar:calendar)
+        XCTAssertEqual(q.format,.spelling)
+        XCTAssertTrue(q.answerSeen)
+        XCTAssertFalse(q.hinted)
+        b = try JSONDecoder().decode(Notebook.self,from:JSONEncoder().encode(b))
+        XCTAssertEqual(try b.begin(using:d,on:day(1),calendar:calendar),q)
+        XCTAssertEqual(b.agenda(using:d.catalog,on:day(1),calendar:calendar).nextPreview,preview.nextPreview)
+        var overnight = b
+        XCTAssertFalse(try overnight.begin(using:d,on:day(2),calendar:calendar).answerSeen)
+        let row = try XCTUnwrap(b.finish(.spelling("address"),lesson:q,on:day(1),calendar:calendar).attempt)
+        XCTAssertTrue(row.success && row.weak && !row.independent)
+        XCTAssertEqual(row.title,"揭晓后答对")
+        XCTAssertEqual(row.streak,0)
+        XCTAssertEqual(row.next,calendar.startOfDay(for:day(2)))
+        let other = try b.begin(using:d,on:day(1),calendar:calendar)
+        XCTAssertFalse(other.answerSeen)
+        let clean = try XCTUnwrap(b.finish(.spelling("paper"),lesson:other,on:day(1),calendar:calendar).attempt)
+        XCTAssertTrue(clean.independent)
+        XCTAssertEqual(clean.next,calendar.startOfDay(for:day(4)))
+    }
+
+    func testRevealedIntroductionCanBecomeChoiceWithoutIndependentCredit() throws {
+        let d = try small()
+        var b = try sample(d)
+        b.pause("take-off",paused:true)
+        try b.configure(StudyPlan(mode:.personal),using:d.catalog)
+        let first = try b.begin(using:d,on:date,calendar:calendar)
+        XCTAssertFalse(first.canGiveUp)
+        XCTAssertThrowsError(try b.finish(.giveUp,lesson:first,on:date,calendar:calendar))
+        let open = try b.help(first,on:date,calendar:calendar)
+        b.pause(open.item.id,paused:true)
+        b.pause(open.item.id,paused:false)
+        var selfRated = b
+        let known = try rate(&selfRated,d,.known)
+        XCTAssertFalse(known.weak)
+        XCTAssertEqual(known.streak,1)
+        try b.configure(nil,using:d.catalog)
+        let q = try b.begin(using:d,on:date,calendar:calendar)
+        XCTAssertEqual(q.item.id,open.item.id)
+        XCTAssertEqual(q.format,.choice)
+        XCTAssertTrue(q.answerSeen)
+        let row = try XCTUnwrap(b.finish(.choice(q.item.id),lesson:q,on:date,calendar:calendar).attempt)
+        XCTAssertTrue(row.weak && !row.independent)
+        XCTAssertEqual(row.streak,0)
+    }
+
+    func testThreeSpellingGiveUpsResumeAndNeverInventTypedAnswers() throws {
+        let d = try small()
+        var b = try sample(d)
+        try b.configure(StudyPlan(mode:.personal,limit:3,preferred:0,spelling:true),using:d.catalog)
+        for _ in 0..<3 { _ = try rate(&b,d,.known) }
+        for index in 0..<3 {
+            var q = try b.begin(using:d,on:day(1),calendar:calendar)
+            XCTAssertTrue(q.canGiveUp)
+            XCTAssertEqual(q.format,.spelling)
+            if index == 1 { q = try b.help(q,on:day(1),calendar:calendar) }
+            b = try JSONDecoder().decode(Notebook.self,from:JSONEncoder().encode(b))
+            XCTAssertEqual(try b.begin(using:d,on:day(1),calendar:calendar),q)
+            XCTAssertThrowsError(try b.finish(.spelling("  "),lesson:q,on:day(1),calendar:calendar))
+            XCTAssertEqual(b.attempts.count,3 + index)
+            let result = try b.finish(.giveUp,lesson:q,on:day(1),calendar:calendar)
+            let row = try XCTUnwrap(result.attempt)
+            XCTAssertTrue(result.gaveUp == true && !result.success && row.weak && !row.independent)
+            XCTAssertEqual(row.detail?.gaveUp,true)
+            XCTAssertEqual(row.detail?.hinted,index == 1)
+            XCTAssertEqual(row.title,"未掌握")
+            XCTAssertNil(row.detail?.typed)
+            XCTAssertNil(row.choice)
+            XCTAssertNil(result.picked)
+            XCTAssertEqual(row.streak,0)
+            XCTAssertEqual(row.next,calendar.startOfDay(for:day(2)))
+            XCTAssertThrowsError(try b.finish(.giveUp,lesson:q,on:day(1),calendar:calendar))
+            XCTAssertEqual(b.agenda(using:d.catalog,on:day(1),calendar:calendar).queue.count,2 - index)
+        }
+        let snapshot = b.attempts
+        let item = try XCTUnwrap(b.practiceItems(.spelling,using:d,on:day(1),calendar:calendar).first)
+        let drill = b.practice(item,kind:.spelling,using:d,on:day(1))
+        XCTAssertNil(try b.finish(.giveUp,lesson:drill,on:day(1),calendar:calendar).attempt)
+        XCTAssertThrowsError(try b.finish(.giveUp,lesson:drill,on:day(1),calendar:calendar))
+        XCTAssertTrue(b.study?.exercises.last?.gaveUp == true)
+        XCTAssertEqual(b.attempts,snapshot)
+        let today = b.agenda(using:d.catalog,on:day(1),calendar:calendar)
+        XCTAssertEqual(today.reviewed,3)
+        XCTAssertEqual(today.learned,0)
+        XCTAssertEqual(today.practiced,1)
+        XCTAssertEqual(today.corrected,0)
+        XCTAssertEqual(b.agenda(using:d.catalog,on:day(2),calendar:calendar).due.count,3)
+    }
+
+    func testGiveUpChoiceIsNotARecallRatingOrAFakeSelection() throws {
+        let d = try small()
+        var b = try sample(d)
+        let recall = try b.begin(using:d,on:date,calendar:calendar)
+        XCTAssertFalse(recall.canGiveUp)
+        let revealed = try b.help(recall,on:date,calendar:calendar)
+        XCTAssertThrowsError(try b.finish(.giveUp,lesson:revealed,on:date,calendar:calendar))
+        try b.finish(.recall(true),lesson:revealed,on:date,calendar:calendar)
+        let q = try b.begin(using:d,on:date,calendar:calendar)
+        XCTAssertTrue(q.canGiveUp)
+        XCTAssertEqual(q.format,.choice)
+        let result = try b.finish(.giveUp,lesson:q,on:date,calendar:calendar)
+        let row = try XCTUnwrap(result.attempt)
+        XCTAssertNil(result.picked)
+        XCTAssertNil(row.choice)
+        XCTAssertEqual(row.title,"未掌握")
+        XCTAssertEqual(row.detail?.format,.choice)
+        XCTAssertEqual(row.next,calendar.startOfDay(for:day(1)))
+        XCTAssertNotEqual(try b.begin(using:d,on:date,calendar:calendar).item.id,q.item.id)
+    }
+
+    func testPracticePagesRespectCurrentPoolAndFormalHistory() throws {
+        let d = try small()
+        var b = Notebook()
+        try b.configure(StudyPlan(mode:.personal,limit:61,preferred:0),using:d.catalog)
+        for index in 1...61 {
+            let v = try b.save(title:"Example",body:"My address changed.")
+            try b.define("自填 \(index)",at:v.sentences[0].select(in:v.id,from:1,to:1),using:d)
+            _ = try rate(&b,d,.unknown)
+            guard [29,30,31,61].contains(index) else { continue }
+            for kind in Drill.allCases {
+                let first = b.practiceBatch(kind,using:d,on:date,calendar:calendar)
+                XCTAssertEqual(first.total,index)
+                XCTAssertEqual(first.pageCount,(index + 29) / 30)
+                XCTAssertEqual(first.hasNext,index > 30)
+                XCTAssertEqual(first.rangeLabel,"1–\(min(index,30))")
+                let ids = (0..<first.pageCount).flatMap {
+                    b.practiceBatch(kind,using:d,on:date,page:$0,calendar:calendar).items.map(\.id)
+                }
+                XCTAssertEqual(ids,b.practiceItems(kind,using:d,on:date,calendar:calendar).map(\.id))
+                XCTAssertEqual(Set(ids).count,index)
+            }
+        }
+        let formal = b.attempts
+        var practiced = Set<String>()
+        for (page,label) in ["1–30","31–60","61"].enumerated() {
+            let batch = b.practiceBatch(.spelling,using:d,on:date,page:page,calendar:calendar)
+            XCTAssertEqual(batch.rangeLabel,label)
+            XCTAssertEqual(batch.hasNext,page < 2)
+            for item in batch.items {
+                XCTAssertTrue(practiced.insert(item.id).inserted)
+                let q = b.practice(item,kind:.spelling,using:d,on:date)
+                try b.finish(.giveUp,lesson:q,on:date,calendar:calendar)
+            }
+        }
+        XCTAssertEqual(practiced.count,61)
+        XCTAssertEqual(b.attempts,formal)
+        XCTAssertEqual(b.agenda(using:d.catalog,on:date,calendar:calendar).practiced,61)
+        let first = try XCTUnwrap(b.cards.first)
+        b.pause(first.id,paused:true)
+        for kind in Drill.allCases {
+            let active = b.practiceBatch(kind,using:d,on:date,calendar:calendar)
+            XCTAssertEqual(active.pageCount,2)
+            XCTAssertFalse(active.items.contains { $0.id == first.id })
+            XCTAssertTrue(b.practiceBatch(kind,using:d,on:date,page:2,calendar:calendar).items.isEmpty)
+        }
+        XCTAssertEqual(b.practiceBatch(.today,using:d,on:day(1),calendar:calendar).total,0)
+        try b.configure(StudyPlan(mode:.exam),using:d.catalog)
+        for kind in Drill.allCases {
+            XCTAssertTrue(b.practiceBatch(kind,using:d,on:date,calendar:calendar).items.isEmpty)
+        }
+    }
+
     func testSpellingHidesEveryMatchingWordWithoutChangingOriginal() throws {
         let d = try small()
         var b = Notebook()
@@ -252,6 +436,19 @@ final class StudyTests: XCTestCase {
             let item = try XCTUnwrap(b.practiceItems(.spelling,using:dictionary,on:date).first)
             XCTAssertEqual(b.practice(item,kind:.spelling,using:dictionary,on:date).spellingPrompt,expected)
         }
+    }
+
+    func testHintInPersonalGlossDoesNotRevealTheSpelling() throws {
+        let d = try small()
+        var b = Notebook()
+        let v = try b.save(title:"",body:"My address changed.")
+        let a = try v.sentences[0].select(in:v.id,from:1,to:1)
+        let original = "ADDRESS 指地址，区别于 addressable"
+        try b.define(original,at:a,using:d)
+        let item = try XCTUnwrap(b.practiceItems(.spelling,using:d,on:date).first)
+        let question = b.practice(item,kind:.spelling,using:d,on:date)
+        XCTAssertEqual(question.spellingMeaning,"______ 指地址，区别于 addressable")
+        XCTAssertEqual(b.at(a)?.sense.meaning,original)
     }
 
     func testUnfinishedReviewAfterChangingTheSavedMeaning() throws {

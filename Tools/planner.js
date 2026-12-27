@@ -9,8 +9,8 @@ function dashboard(){
  const a=db.agenda,p=db.plan,done=a.learned+a.reviewed
  const meter=(name,n)=>'<div><strong>'+n+'</strong><small>'+name+'</small></div>'
  const top=heading('剩余 '+db.due+' 项',a.date+'　/　'+(p?modes[p.mode]:'个人复习')+(a.simulated?' · 模拟第 '+(a.simulated+1)+' 天':''))
- const summary='<div class="meter">'+meter('待新学',a.fresh)+meter('待复习',a.due)+meter('已完成',done)+'</div>'
- const next=db.due?row(btn('begin',a.resumed?'继续上次学习':a.due?'开始复习':'开始新学','primary')+'<small>下一项 · '+esc(a.next)+'</small>'):
+ const summary='<div class="meter">'+meter(a.due?'复习后可新学':'待新学',a.fresh)+meter('待复习',a.due)+meter('已完成',done)+'</div>'
+ const next=db.due?row(btn('begin',a.resumed?'继续上次学习':a.due?'开始复习':'开始新学','primary')+'<small>'+esc(a.next)+'</small>'):
  '<p>'+(done?'今天的任务已完成。':'暂无待学内容。可以制定计划或从文章中收藏词义。')+'</p>'
  const progress=p?card(row('<h2>'+(p.mode==='personal'?'我的生词本':esc(db.titles[p.book]))+'</h2>'+btn('configure','调整计划'))+
    (a.total?'<progress max="'+a.total+'" value="'+a.covered+'"></progress><p>已接触 '+a.covered+' / '+a.total+' 个词头</p>':'')+
@@ -18,10 +18,15 @@ function dashboard(){
    card('<h2>制定考试学习计划</h2><p>选一本考试词书，也可以混合自己收藏的生词。</p>'+btn('configure','设置学习计划','primary'))
  const records=done?card('<h2>今天的记录</h2>'+a.today.map(record=>'<div class="logline">'+row('<b class="eng">'+esc(record.term)+'</b><span>'+(record.new?'新学 · ':'')+esc(record.result)+'</span>')+'<small>'+esc(record.meaning)+' · 下次 '+esc(record.next)+'</small></div>').join('')):''
  $('page').innerHTML=top+card(summary+next)+progress+records
+ const practice=(kind,title)=>{
+   const list=db.batches?.[kind]
+   const select=list?'<label>'+title+' · 选择范围'+picker('batch-'+kind,list,'0')+'</label>':''
+   return select+btn('practice',title,'full',kind)
+ }
  $('side').innerHTML=card(row('<h2>自由加练</h2>'+btn('browse','词书浏览'))+
-   '<p>待巩固 '+a.weak+' 项 · 已练 '+a.practiced+' 次 · 已订正 '+a.corrected+' 项</p>'+
-   (a.weak?btn('practice','错词巩固','full','weak'):'')+(a.canRecap?btn('practice','今日回顾','full','today'):'')+
-   (a.canSpell?btn('practice','拼写加练','full','spelling'):'')+
+   '<p>待巩固 '+a.weak+' 项 · 已练 '+a.practiced+' 次</p><small>今日首答待巩固的词中，已有 '+a.corrected+' 项加练通过（含提示）。</small>'+
+   (a.weak?practice('weak','错词巩固'):'')+(a.canRecap?practice('today','今日回顾'):'')+
+   (a.canSpell?practice('spelling','拼写加练'):'')+
    '<small>加练不改变首答或复习日期。每轮至多 30 项。</small>')+
    card('<h2>观察跨日排程</h2><p>仅供临时试用。推进一天后，到期任务排在新学之前。</p>'+btn('tomorrow','模拟次日')+
    '<p><small>只推进本次试用时钟。关闭试用后清空记录，不改变系统时间。</small></p>')
@@ -64,7 +69,7 @@ async function browse(kind,query='',start=0){
 }
 function lessonView(){
  const q=db.lesson,sense=q.item.sense,spell=q.format==='spelling'
- const prompt=spell?'<p>'+esc(sense.part)+' '+esc(sense.meaning)+'</p>'+(db.spellingPrompt?'<p id="spellPrompt" class="eng">'+esc(db.spellingPrompt)+'</p>':''):
+ const prompt=spell?'<p>'+esc(sense.part)+' '+esc(db.spellingMeaning)+'</p>'+(db.spellingPrompt?'<p id="spellPrompt" class="eng">'+esc(db.spellingPrompt)+'</p>':''):
    '<h1 class="word">'+esc(sense.term)+'</h1>'+(db.sound?'<small>/'+esc(db.sound)+'/</small>':'')+
    (db.focus?quote(db.focus):'<p class="eng">'+esc(db.example)+'</p>')
  let controls=''
@@ -76,26 +81,32 @@ function lessonView(){
  }else{
   controls=spell?'<input id="spell" aria-label="输入拼写" placeholder="输入英文表达" autocomplete="off" spellcheck="false">'+btn('spell','提交拼写','primary'):
    db.options.map((s,i)=>btn('pick',s.part+'  '+s.meaning,'full',i)).join('')
-  controls+=db.hint?'<p class="panel">提示 · '+esc(db.hint)+'</p>':btn('reveal','查看提示')
+  if(db.seen)controls+='<p class="panel">今天已揭晓过答案，本题不计独立答对。</p>'
+  controls+=row((db.hint?'<p class="panel">提示 · '+esc(db.hint)+'</p>':btn('reveal','查看提示'))+btn('giveUp','不会，查看答案'))
  }
- $('page').innerHTML=heading(formats[q.format],db.label+(q.drill?'　/　自由加练':'　/　正式学习'))+card(prompt+'<hr>'+controls)
+ $('page').innerHTML=heading(formats[q.format],db.label+(q.drill?'　/　自由加练':'　/　正式学习')+(db.batch?' · '+db.batch:''))+card(prompt+'<hr>'+controls)
  $('side').innerHTML=card('<h2>'+(q.drill?'不影响计划':'自动保存学习进度')+'</h2><p>'+(q.drill?'加练不改变正式作答。':'退出后可接着上次的题。查看提示后答对会安排次日再练。')+'</p>'+btn('quiz','退出本轮'))
  if(!spell&&db.originDocument)sourceMedia(db.originDocument,false)
- if($('spell'))$('spell').onkeydown=e=>{if(e.key==='Enter')run(()=>act(document.querySelector('button[data-a=spell]')))}
+ if($('spell')){
+   const input=$('spell'),submit=document.querySelector('button[data-a=spell]')
+   input.oninput=()=>{submit.disabled=!input.value.trim()}
+   input.oninput()
+   input.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing&&!submit.disabled)run(()=>act(submit))}
+ }
 }
 async function grade(data){
  const lesson=db.lesson
- await send('answer',data)
+ await send('answer',{...data,lessonID:lesson.id})
  const result=db.result,drill=!!lesson.drill&&!db.returnToPlan,origin=db.reviewOrigin
- const retry=result.attempt&&(!result.success||lesson.hinted)
+ const retry=result.attempt&&(!result.success||result.attempt.detail?.hinted||result.attempt.detail?.answerSeen)
  const open=origin?'<details id="reviewOrigin"><summary>回看原文 · V'+origin.number+'</summary><h3>'+esc(origin.title)+'</h3>'+
   origin.lines.map((line,i)=>i===Number(origin.line)?quote(origin.parts):'<p class="eng">'+esc(line)+'</p>').join('')+'</details>':''
  const name=db.status==='独立答对'?'答对了':db.status
- $('page').innerHTML=heading(name,drill?'自由加练':'今日学习')+card('<h1 class="word">'+esc(db.term)+'</h1><p>'+esc(db.correct)+'</p>'+
+ $('page').innerHTML=heading(name,lesson.drill?'自由加练':'今日学习')+card('<h1 class="word">'+esc(db.term)+'</h1><p>'+esc(db.correct)+'</p>'+
   (result.picked&&!result.success?'<p>你的答案 · '+esc(result.picked)+'</p>':'')+
   '<p>'+(db.next?'下次复习 '+esc(db.next):'加练已记录，正式首答与日期不变。')+'</p>'+open+
   (retry?btn('retry','再练一次','full',lesson.format==='spelling'?'spelling':'weak'):'')+
-  row(btn('quiz','返回复习')+(drill?(db.again?btn('practiceNext','下一项','primary',db.again):''):(db.due?btn('begin','下一项','primary'):''))))
+  row(btn('quiz','返回复习')+(drill?(db.again?btn('practiceNext','下一项','primary',db.again):db.nextBatch?btn('nextBatch','继续下一批','primary',lesson.drill):''):(db.due?btn('begin','下一项','primary'):''))))
  $('side').innerHTML=card('<h2>今天的进度</h2><p>正式完成 '+db.agenda.today.length+' 项 · 加练 '+db.agenda.practiced+' 次</p>'+
    (db.agenda.weak?btn('practice','错词巩固','full','weak'):''))
  if(origin)sourceMedia(origin.document,false)
@@ -121,8 +132,11 @@ async function studyAction(a,k){
    await browse($('category').value,$('search').value,Number($('page').dataset.offset));break
  case 'tomorrow':await send('tomorrow');dashboard();break
  case 'retry':await send('practice',{kind:k,choice:db.result.attempt.senseID});lessonView();break
- case 'begin':case 'reveal':case 'practice':case 'practiceNext':
-   await send(a==='begin'?'review':a,{kind:k});lessonView();break
+ case 'practice':case 'nextBatch':
+   await send('practice',{kind:k,first:a==='nextBatch'?db.nextBatch:Number($('batch-'+k)?.value||0)});lessonView();break
+ case 'begin':case 'reveal':case 'practiceNext':
+   await send(a==='begin'?'review':a,{kind:k,lessonID:db.lesson?.id});lessonView();break
+ case 'giveUp':await grade({kind:'giveUp'});break
  case 'rate':await grade({kind:k});break
  case 'miss':case 'know':await grade({remembered:a==='know'});break
  case 'pick':await grade({choice:db.options[Number(k)].id});break

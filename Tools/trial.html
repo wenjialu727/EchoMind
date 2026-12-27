@@ -21,6 +21,8 @@ mark{padding:1px 2px;border-radius:4px;font-weight:bold}aside{position:sticky;to
 canvas,img{display:block;max-width:100%;max-height:42vh;object-fit:contain;margin:16px auto;border-radius:10px}
 details{margin:14px 0}summary{cursor:pointer;font-weight:600}.panel{background:#f8f6f1;border-radius:14px;padding:12px 15px;margin-top:14px}.panel:empty{display:none}
 aside{max-height:calc(100vh - 36px);overflow:auto}aside button.full{font-size:15px}button.suggest{outline:2px solid #204886}
+aside label{display:block;margin-top:16px;font-weight:600}aside select{font-weight:400}
+#savePreview:not(:empty){display:block;margin:0 0 10px}aside [data-a=custom]{width:100%}
 input[type=range]{width:68%;padding:0;accent-color:#204886}#scan:empty{display:none}
 @media(max-width:740px){aside{max-height:none}}
 .meter{display:grid;grid-template-columns:repeat(3,1fr);text-align:center;background:#f8f6f1;padding:18px 2px;border-radius:14px;margin-bottom:20px}
@@ -66,8 +68,8 @@ function editor(revise=false){
  tabs('read');edit=revise;cleared=''
  const input=edit?'':'<label>导入 TXT、图片、文字 PDF 或短音频<input id="file" type="file" accept=".txt,.pdf,.m4a,.wav,.mp3,.aiff,.aif,image/png,image/jpeg,image/webp"></label><div id="scan"></div><p id="status" role="status"></p>'
  $('page').innerHTML=card('<h1>'+(edit?'校对原文':'新建材料')+'</h1>'+input+'<label>标题<input id="title" placeholder="留空自动生成"></label><label>英文正文<textarea id="body" maxlength="20000" placeholder="粘贴一段英文，或填入示例"></textarea></label>'+
- row(btn('fill',edit?'试用改写':'填入示例')+btn('erase','清空')+(db.revision?btn('read','取消'):'')+btn('commit',edit?'保存为新版本':'保存并阅读','primary')))
- $('body').oninput=()=>{cleared='';document.querySelector('[data-a=erase]').textContent='清空'}
+ row(btn('fill',edit?'试用改写':'填入示例')+btn('erase','清空正文')+(db.revision?btn('read','取消'):'')+btn('commit',edit?'保存为新版本':'保存并阅读','primary')))
+ $('body').oninput=()=>{cleared='';document.querySelector('[data-a=erase]').textContent='清空正文'}
  if(edit){$('title').value=db.revision.title;$('body').value=db.revision.body}
  if(!edit)$('file').onchange=e=>run(()=>importFile(e.target.files[0]))
  $('side').innerHTML=(!edit?card('<h2>出发去机场</h2><p>同词不同义 · 4 个语境</p>'+btn('starter','用样文开始学习','primary full')):'')+(!edit&&demo?card('<h2>试试听力材料</h2><p>22 秒英语短文 · 系统合成语音</p>'+btn('listenDemo','导入示例音频','full')):'')+tip()
@@ -116,22 +118,24 @@ function finishImport(kind,raw){
  draft={kind,raw};$('body').value=raw;$('file').disabled=true
  $('side').innerHTML=tip()
  document.querySelector('[data-a=fill]').hidden=true
- $('status').textContent='请校对。修改后保存会同时保留 V1 原稿。'
+ $('status').textContent=kind==='image'?'请校对。清空正文仍会保留原图和识别初稿。':'请校对。修改后保存会同时保留 V1 原稿。'
  $('scan').innerHTML=''
 }
 function context(input,target){
  const node=$(target)
+ if(node.querySelector('[data-a="stop"]'))return
+ if(input.mode==='sense')document.querySelectorAll('[data-a="save"]').forEach(el=>el.classList.remove('suggest'))
  node.innerHTML='正在用本机 Qwen 分析…'+btn('stop','停止显示')
  const marker=node.firstChild
  api('context',{input}).then(r=>{
    if(!marker.isConnected)return
    node.innerHTML='<small>'+esc(r.model)+' · AI 建议，需自行核对</small>'+(r.gloss?'<h2>'+esc(r.gloss)+'</h2>':'')+
     (r.reason?'<p>'+esc(r.reason)+'</p>':'')+(r.translation?'<p>'+esc(r.translation)+'</p>':'')
-   if(r.status==='uncertain')node.insertAdjacentHTML('beforeend','语境不明确，请手动判断。')
+   if(r.status==='uncertain')node.insertAdjacentHTML('beforeend','请手选或填写本句义。')
    if(input.mode==='sense'){
      const index=db.options.findIndex(s=>s.id===r.choice)
      if(index>=0)document.querySelectorAll('[data-a="save"]').forEach((el,i)=>el.classList.toggle('suggest',i===index))
-     if(r.gloss)node.insertAdjacentHTML('beforeend',btn('apply','填入释义后编辑','',r.gloss))
+     if(r.gloss)node.insertAdjacentHTML('beforeend',btn('apply','填入本句义「'+r.gloss+'」后编辑','',r.gloss))
    }
  }).catch(e=>{if(marker.isConnected)node.textContent=e.message})
 }
@@ -165,8 +169,18 @@ __MEDIA__
 __PLANNER__
 function options(){
  const list=db.options.map((s,i)=>btn('save',s.part+'  '+s.meaning,'full',i)).join('')
+ const lines=db.entries.map(e=>e.lines.map((line,i)=>btn('apply',line,'full',e.meanings[i])).join('')).join('')
  const detail=db.entries.map(e=>'<div><b>'+esc(e.word)+'</b> '+(e.sound?'/'+esc(e.sound)+'/':'')+'</div>'+(e.usage?'<details><summary>用法参考</summary><small>Tatoeba CC0 · 未按义项匹配</small><p>'+esc(e.usage)+'</p></details>':'')).join('')+btn('ask','AI 语境')+'<div class="panel" id="suggestion"></div>'
- return card('<h2>点选一项确认收藏</h2>'+quote(db.focus)+detail+list+('<hr><label>自填释义<input maxlength="100" id="meaning" placeholder="没有合适的候选时填写"></label>'+btn('custom','保存个人释义','primary')))
+ return card('<h2>确认本句词义</h2>'+quote(db.focus)+detail+
+   '<label>只记本句义<input id="meaning" placeholder="填写或从详情中选取后编辑"></label>'+
+   '<small id="savePreview" aria-live="polite"></small>'+btn('custom','保存本句义','primary')+
+   '<hr><small>点选即收藏该词典义</small>'+list+
+   (lines?'<details><summary>词典详情 · 点选后可编辑</summary>'+lines+'</details>':''))
+}
+function previewMeaning(){
+ const value=$('meaning').value.trim(),n=[...value].length
+ $('savePreview').textContent=n>100?'请缩短到 100 字以内。':value?'将保存 · '+value:''
+ document.querySelector('[data-a=custom]').disabled=!value||n>100
 }
 async function act(b){
  const a=b.dataset.a,k=b.dataset.i||'', [i,j]=k.split(',').map(Number)
@@ -174,7 +188,7 @@ async function act(b){
   if(speechToken)throw Error('请先停止转写。')
   const field=$('body')
   if(field.value){cleared=field.value;field.value='';b.textContent='撤销清空'}
-  else if(cleared){field.value=cleared;cleared='';b.textContent='清空'}
+  else if(cleared){field.value=cleared;cleared='';b.textContent='清空正文'}
   return
  }
  if(a==='starter'){
@@ -187,7 +201,7 @@ async function act(b){
   return examples(db.starter.findIndex(x=>x.id===k))
  }
  if(a==='new'||a==='edit')return editor(a==='edit')
- if(a==='fill'){cleared='';document.querySelector('[data-a=erase]').textContent='清空';$('title').value='出发去机场';$('body').value=edit?'The flight was delayed.':fixture;return}
+ if(a==='fill'){cleared='';document.querySelector('[data-a=erase]').textContent='清空正文';$('title').value='出发去机场';$('body').value=edit?'The flight was delayed.':fixture;return}
  if(a==='commit'){if(speechToken)throw Error('请先停止转写或等待校对。');await send(edit?'edit':'create',{title:$('title').value,text:$('body').value,...draft});if(pendingAudio){audioSources.set(db.revision.document,pendingAudio);pendingAudio=null}if(draft?.kind==='image')originals.set(db.revision.document,URL.createObjectURL($('file').files[0]));return read()}
  if(a==='rotate'){turns=(turns+1)%4;return draw()}
  if(a==='recognize'){
@@ -198,7 +212,7 @@ async function act(b){
  }
  if(a==='translate')return context({mode:'translate',sentence:db.lines[i].text},'translation-'+i)
  if(a==='ask')return context(db.context,'suggestion')
- if(a==='apply'){$('meaning').value=k;$('meaning').focus();return}
+ if(a==='apply'){$('meaning').value=k;previewMeaning();$('meaning').focus();return}
  if(a==='stop'){b.parentNode.textContent='已停止显示，本次请求不会写入学习记录。';return}
  if(a==='reopen'){await send('reopen',{revision:null});mode==='quiz'?dashboard():read();$('notice').textContent='已从临时文件重新读取。';return}
  if(a==='read'||a==='latest'||a==='open'){await send('load',{revision:a==='open'?k:a==='latest'?db.documents.find(d=>d.document===db.revision.document)?.id:null});return read()}
@@ -208,6 +222,7 @@ async function act(b){
    if(range&&!anchor){anchor=[i,j];b.classList.add('chosen');return}
    if(anchor&&i!==anchor[0])throw Error('请选择同一句中的末词')
    await send('select',{line:i,first:anchor?anchor[1]:j,last:j});read();$('side').innerHTML=options()
+   $('meaning').oninput=previewMeaning;previewMeaning()
    if(innerWidth<741)$('side').scrollIntoView()
    return
  }

@@ -18,6 +18,91 @@ final class NotebookTests: XCTestCase {
         FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     }
 
+    func testDifferentDictionaryEditionKeepsVisibleSnapshotAndPendingQuestion() throws {
+        let path = location
+        defer { try? FileManager.default.removeItem(at: path) }
+        var file = try NotebookFile(url:path)
+        let old = try lexicon
+        let v = try file.update { try $0.save(title:"",body:"A river bank. We rested on the bank.") }
+        let first = try v.sentences[0].select(in:v.id,from:2,to:2)
+        let second = try v.sentences[1].select(in:v.id,from:4,to:4)
+        try file.update { try $0.confirm("river",at:first,using:old) }
+        let pending = try file.update { try $0.begin(using:old,on:date) }
+        let replacement = try Reading(data:Data(#"""
+        {"title":"Edited","version":"s2","entries":[
+        {"id":"river","term":"bank","part":"noun","meaning":"河岸边","clue":"new example."}],
+        "examples":[{"id":"l","text":"The bank.","surface":"bank","occurrence":0,"sense":"river"}]}
+        """#.utf8))
+        file = try NotebookFile(url:path)
+        XCTAssertEqual(file.book.candidates("bank",using:replacement).first,old.lookup("bank").first)
+        try file.update { try $0.confirm("river",at:second,using:replacement) }
+        let reopened = try NotebookFile(url:path).book
+        XCTAssertEqual(reopened.cards.count,1)
+        XCTAssertEqual(reopened.cards.first?.sources,[second,first])
+        XCTAssertEqual(reopened.at(first)?.sense,reopened.at(second)?.sense)
+        XCTAssertEqual(reopened.study?.pending,pending)
+        XCTAssertEqual(reopened.at(second)?.sense.meaning,"河岸")
+    }
+
+    func testSnapshotConflictFailsBeforeReplacingReadableBytes() throws {
+        let path = location
+        defer { try? FileManager.default.removeItem(at: path) }
+        var file = try NotebookFile(url:path)
+        let d = try lexicon
+        let v = try file.update { try $0.save(title:"",body:"The bank. Another bank.") }
+        for line in v.sentences {
+            let a = try line.select(in:v.id,from:1,to:1)
+            try file.update { try $0.confirm("money",at:a,using:d) }
+        }
+        let before = try Data(contentsOf:path)
+        let original = file.book
+        var object = try XCTUnwrap(JSONSerialization.jsonObject(with:before) as? [String:Any])
+        var marks = try XCTUnwrap(object["marks"] as? [[String:Any]])
+        var sense = try XCTUnwrap(marks[1]["sense"] as? [String:Any])
+        sense["meaning"] = "金融机构"
+        marks[1]["sense"] = sense
+        object["marks"] = marks
+        let inconsistent = try JSONDecoder().decode(Notebook.self,from:JSONSerialization.data(withJSONObject:object))
+        XCTAssertThrowsError(try file.update { $0 = inconsistent }) {
+            XCTAssertEqual($0 as? StudyError,.senseConflict)
+        }
+        XCTAssertEqual(file.book,original)
+        XCTAssertEqual(try Data(contentsOf:path),before)
+        XCTAssertEqual(try NotebookFile(url:path).book,original)
+    }
+
+    func testPersonalCorrectionDoesNotSpendANewQuotaOrLosePause() throws {
+        let path = location
+        defer { try? FileManager.default.removeItem(at: path) }
+        let d = try lexicon
+        var file = try NotebookFile(url:path)
+        let v = try file.update { try $0.save(title:"",body:"Bank on it. Bank on her.") }
+        let a = try v.sentences[0].select(in:v.id,from:0,to:0)
+        let b = try v.sentences[1].select(in:v.id,from:0,to:0)
+        try file.update {
+            try $0.define("指望",at:a,using:d)
+            try $0.configure(StudyPlan(mode:.personal),using:d.catalog)
+        }
+        let lesson = try file.update { try $0.begin(using:d,on:date) }
+        let shown = try file.update { try $0.help(lesson,on:date) }
+        let result = try file.update { try $0.finish(.rating(.known),lesson:shown,on:date) }
+        let id = try XCTUnwrap(result.attempt?.senseID)
+        try file.update {
+            $0.pause(id,paused:true)
+            try $0.confirm("money",at:a,using:d)
+        }
+        file = try NotebookFile(url:path)
+        try file.update { try $0.define(" 指望 ",at:a,using:d) }
+        XCTAssertEqual(file.book.at(a)?.sense.id,id)
+        XCTAssertTrue(file.book.study?.paused.contains(id) == true)
+        let plan = file.book.agenda(using:d.catalog,on:date)
+        XCTAssertEqual(plan.learned,1)
+        XCTAssertTrue(plan.fresh.isEmpty)
+        try file.update { try $0.define("依赖某人",at:b,using:d) }
+        XCTAssertNotEqual(file.book.at(b)?.sense.id,id)
+        XCTAssertEqual(try NotebookFile(url:path).book.attempts.count,1)
+    }
+
     func testSentencesAndUnicode() throws {
         let lines = Sentence.split("Mr. Lee paid $3.50 at a U.S. bank. 📘 银行 Bank, bank!\r\nWe can’t wait。快看！")
         XCTAssertEqual(lines.map(\.text), ["Mr. Lee paid $3.50 at a U.S. bank.", "📘 银行 Bank, bank!", "We can’t wait。","快看！"])

@@ -235,8 +235,9 @@ def serve(child, resources):
         host = f"127.0.0.1:{server.server_port}"
         origin = "http://" + host
         print("仅本机试用，20 分钟无操作或关闭此窗口即结束，试用记录不保留。")
-        if "--browser-test" in sys.argv:
-            test = subprocess.Popen(["node", str(TOOLS / "trial_browser.cjs"), origin + route])
+        if "--browser-test" in sys.argv or "--quality-test" in sys.argv:
+            checks = "trial_quality.cjs" if "--quality-test" in sys.argv else "trial_browser.cjs"
+            test = subprocess.Popen(["node", str(TOOLS / checks), origin + route])
             while test.poll() is None:
                 server.handle_request()
             raise SystemExit(test.returncode)

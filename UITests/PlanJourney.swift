@@ -40,6 +40,46 @@ final class PlanJourney: XCTestCase {
         tab.tap()
     }
 
+    func testGiveUpAndContinue() {
+        continueAfterFailure = false
+        app.launchEnvironment["ECHO_TEST_ID"] = UUID().uuidString
+        app.launch()
+        tap("home.sample")
+        tap("line.river")
+        tap("sample.collect")
+        tap("line.money")
+        tap("sample.collect")
+        tap("sample.book")
+        tap("book.today")
+        tap("review.start")
+        check("study.source","bank")
+        let sentence = app.staticTexts["study.source"].label
+        tap("quiz.done")
+        check("review.count","2")
+        tap("review.start")
+        check("study.source",sentence)
+        tap("study.hint")
+        tap("study.giveUp")
+        check("quiz.result","未掌握")
+        XCTAssertFalse(app.staticTexts["quiz.picked"].exists)
+        tap("study.nextCard")
+        check("study.source",sentence.contains("river") ? "money" : "river")
+        tap("study.giveUp")
+        check("quiz.result","未掌握")
+        tap("study.nextCard")
+        check("review.count","0")
+        check("drill.count","0")
+        tap("drill.spelling")
+        XCTAssertTrue(app.textFields["spell.input"].waitForExistence(timeout:12))
+        XCTAssertFalse(app.buttons["spell.submit"].isEnabled)
+        tap("study.giveUp")
+        check("quiz.result","未掌握")
+        XCTAssertFalse(app.staticTexts["quiz.picked"].exists)
+        tap("quiz.done")
+        check("review.count","0")
+        check("drill.count","1")
+    }
+
     func testDailyStudy() {
         continueAfterFailure = false
         app.launchEnvironment["ECHO_TEST_ID"] = UUID().uuidString

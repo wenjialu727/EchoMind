@@ -4,7 +4,7 @@ import EchoCore
 
 struct StudyRound: Identifiable {
     let first: Lesson
-    let tail: [StudyItem]
+    var batch: PracticeBatch?
     var id: String { first.id }
 }
 
@@ -12,6 +12,7 @@ struct StudyPlayer: View {
     @EnvironmentObject private var session: StudySession
     @Environment(\.dismiss) private var dismiss
     @State private var lesson: Lesson
+    @State private var batch: PracticeBatch?
     @State private var tail: [StudyItem]
     @State private var result: StudyResult?
     @State private var error: String?
@@ -23,7 +24,8 @@ struct StudyPlayer: View {
 
     init(round: StudyRound) {
         _lesson = State(initialValue:round.first)
-        _tail = State(initialValue:round.tail)
+        _batch = State(initialValue:round.batch)
+        _tail = State(initialValue:Array((round.batch?.items ?? []).dropFirst()))
     }
 
     private var item: StudyItem { lesson.item }
@@ -39,6 +41,14 @@ struct StudyPlayer: View {
                         Spacer()
                         Text(lesson.drill == nil ? lesson.format.title : "不影响计划").foregroundStyle(Ink.secondaryText)
                     }.font(.subheadline.bold())
+                    if let batch, batch.pageCount > 1 {
+                        Text("本批 \(batch.rangeLabel) · 共 \(batch.total) 项")
+                            .font(.footnote).foregroundStyle(Ink.secondaryText).accessibilityIdentifier("batch.progress")
+                    }
+                    if lesson.answerSeen && result == nil {
+                        Text("今天已看过答案，本题不计独立答对，明天再练。")
+                            .font(.subheadline).foregroundStyle(Ink.secondaryText).accessibilityIdentifier("study.seen")
+                    }
                     if lesson.format == .spelling && result == nil { spellingTask }
                     else { prompt }
                     if let result { feedback(result) }
@@ -111,7 +121,7 @@ struct StudyPlayer: View {
                     }.cardSurface()
                 }.buttonStyle(.plain).accessibilityIdentifier("choice." + option.id)
             }
-            hintButton
+            assistance
         case .introduction, .recall:
             if lesson.revealed {
                 VStack(alignment:.leading,spacing:11) {
@@ -152,7 +162,7 @@ struct StudyPlayer: View {
     private var spellingTask: some View {
         VStack(alignment:.leading,spacing:16) {
             Text("写出对应的英文表达").font(.title2.bold())
-            Text(sense.part + "  " + sense.meaning).font(.title3.bold()).cardSurface()
+            Text(sense.part + "  " + lesson.spellingMeaning).font(.title3.bold()).cardSurface()
             if let prompt = lesson.spellingPrompt {
                 Text(prompt).font(.system(.title3,design:.serif)).lineSpacing(4)
                     .accessibilityIdentifier("spell.prompt")
@@ -164,13 +174,13 @@ struct StudyPlayer: View {
                 .accessibilityIdentifier("spell.input")
             Button("提交拼写") { answer(.spelling(spelling)) }.buttonStyle(StudyButton())
                 .disabled(Reading.normalize(spelling).isEmpty).accessibilityIdentifier("spell.submit")
-            hintButton
+            assistance
             Text("按词卡拼写核对，忽略大小写与多余空格。其他近义表达不在本题评分范围。")
                 .font(.footnote).foregroundStyle(Ink.secondaryText)
         }
     }
 
-    @ViewBuilder private var hintButton: some View {
+    @ViewBuilder private var assistance: some View {
         if lesson.hinted {
             Label(lesson.hint,systemImage:"lightbulb.fill").font(.headline).foregroundStyle(.tint)
                 .accessibilityIdentifier("study.hintText")
@@ -178,6 +188,10 @@ struct StudyPlayer: View {
             Button(lesson.drill == nil ? "查看提示 · 次日再练" : "查看提示") { help() }
                 .font(.subheadline.bold()).accessibilityIdentifier("study.hint")
         }
+        Button("不会，查看答案") { answer(.giveUp) }
+            .font(.subheadline.bold()).frame(minHeight:44)
+            .accessibilityHint(lesson.drill == nil ? "记录未掌握，明天再练" : "仅记录本次加练未掌握")
+            .accessibilityIdentifier("study.giveUp")
     }
 
     private var originButton: some View {
@@ -187,11 +201,12 @@ struct StudyPlayer: View {
 
     private func feedback(_ result: StudyResult) -> some View {
         let attempt = result.attempt
-        let status = attempt?.title ?? (result.success ? "加练通过" : "再巩固一下")
+        let status = attempt?.title ?? (result.gaveUp == true ? "未掌握" : (result.success ? "加练通过" : "再巩固一下"))
         let pass = !(attempt?.weak ?? !result.success)
         let canContinue = (lesson.drill == nil || retry)
             ? !session.book.agenda(using:session.dictionary.catalog,on:Date()).queue.isEmpty
             : !tail.isEmpty
+        let nextBatch = tail.isEmpty && batch?.hasNext == true
         return VStack(alignment:.leading,spacing:14) {
             Label(status,systemImage:pass ? "checkmark.circle.fill" : "arrow.clockwise.circle")
                 .font(.title3.bold()).foregroundStyle(pass ? Color.accentColor : Ink.attention)
@@ -215,8 +230,8 @@ struct StudyPlayer: View {
                     Button("再练一次") { startRetry() }.buttonStyle(.bordered).accessibilityIdentifier("study.retry")
                 }
             }
-            Button(canContinue ? "下一项" : "返回今日学习") {
-                if canContinue { next() } else { dismiss() }
+            Button(nextBatch ? "继续下一批" : (canContinue ? "下一项" : "返回今日学习")) {
+                if canContinue || nextBatch { next() } else { dismiss() }
             }.buttonStyle(StudyButton()).accessibilityIdentifier("study.nextCard")
         }.cardSurface()
     }
@@ -240,23 +255,38 @@ struct StudyPlayer: View {
         result = nil
     }
 
+    private func continuationDate() -> Date? {
+        let date = Date()
+        guard Calendar.current.isDate(lesson.date,inSameDayAs:date) else {
+            error = PlanError.changed.localizedDescription
+            return nil
+        }
+        return date
+    }
+
     private func startRetry() {
-        guard result?.attempt?.weak == true else { return }
+        guard result?.attempt?.weak == true, let date = continuationDate() else { return }
         retry = true
         let kind: Drill = lesson.format == .spelling ? .spelling : .weak
-        move(session.book.practice(item,kind:kind,using:session.dictionary,on:Date()))
+        move(session.book.practice(item,kind:kind,using:session.dictionary,on:date))
     }
 
     private func next() {
-        guard result != nil else { return }
+        guard result != nil, let date = continuationDate() else { return }
         let reading = session.dictionary
         if let drill = lesson.drill, !retry {
+            if tail.isEmpty, let current = batch, current.hasNext {
+                let next = session.book.practiceBatch(drill,using:reading,on:date,page:current.page + 1)
+                guard !next.items.isEmpty else { error = PlanError.changed.localizedDescription; return }
+                batch = next
+                tail = next.items
+            }
             guard !tail.isEmpty else { dismiss(); return }
             let head = tail.removeFirst()
-            move(session.book.practice(head,kind:drill,using:reading,on:Date()))
+            move(session.book.practice(head,kind:drill,using:reading,on:date))
         } else {
             do {
-                let head = try session.change { try $0.begin(using:reading,on:Date()) }
+                let head = try session.change { try $0.begin(using:reading,on:date) }
                 retry = false
                 move(head)
             } catch { self.error = error.localizedDescription }

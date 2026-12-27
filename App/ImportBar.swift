@@ -21,7 +21,15 @@ struct ImportDraft: Sendable {
     }
     var title: String {
         if let pages { return pages.title + " · 请检查分栏和换行" }
-        return photo == nil ? "TXT 已导入 · 修改后保留原稿" : "识别完成 · 请校对，原图和初稿将保留"
+        return photo == nil ? "TXT 已导入 · 请检查正文" : "识别完成 · 请校对正文"
+    }
+    var saveNote: String {
+        switch kind {
+        case .image: return "本机保留整张原图和识别初稿"
+        case .audio: return raw.isEmpty ? "本机保留完整原声" : "本机保留完整原声和转写初稿"
+        case .pdf: return "本机保留提取原文和页码"
+        case .txt: return "本机保留 TXT 原稿"
+        }
     }
 }
 
@@ -165,12 +173,12 @@ struct ImportBar: View {
                     Button("转写英文") { transcribe(audio) }.buttonStyle(.borderedProminent).foregroundStyle(Ink.actionText)
                         .accessibilityIdentifier("audio.transcribe")
                 } else if let raw = draft?.raw, !raw.isEmpty {
-                    Text("本机转写 · 请校对，修改后保留初稿").font(.footnote).foregroundStyle(Ink.secondaryText)
+                    Text("本机转写完成 · 请校对").font(.footnote).foregroundStyle(Ink.secondaryText)
                         .accessibilityIdentifier("audio.ready")
                     Spacer()
                     if text.isEmpty { Button("恢复初稿") { text = raw } }
                 } else {
-                    Label("手工听写 · 保存时保留原声",systemImage:"waveform").font(.footnote).foregroundStyle(.tint)
+                    Label("手工听写",systemImage:"waveform").font(.footnote).foregroundStyle(.tint)
                     Spacer()
                 }
             }.font(.subheadline.bold())

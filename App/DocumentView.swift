@@ -190,12 +190,29 @@ struct MeaningPicker: View {
     @Environment(\.dismiss) private var dismiss
     @State private var selected: String?
     @State private var personal = ""
+    @State private var filledText = ""
+    @State private var discard = false
     @State private var manual = false
     @State private var error: String?
     @State private var removing = false
     @FocusState private var typing: Bool
     private var existing: Mark? { session.book.at(source) }
+    private var unsavedEdit: Bool {
+        !personal.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty && personal != filledText
+    }
     private var options: [Sense] { session.book.candidates(source.selected,using:session.dictionary) }
+    private var proposedMeaning: String {
+        if manual || options.isEmpty {
+            return personal.trimmingCharacters(in:.whitespacesAndNewlines)
+        }
+        return options.first { $0.id == selected }?.meaning ?? ""
+    }
+    private func editMeaning(_ text: String) {
+        if text != personal { filledText = text }
+        personal = text
+        manual = true
+        typing = true
+    }
 
     var body: some View {
         NavigationStack {
@@ -210,11 +227,28 @@ struct MeaningPicker: View {
                         if let id {
                             selected = id; manual = false; typing = false
                         } else {
-                            personal = gloss; manual = true; typing = true
+                            editMeaning(gloss)
                         }
                     }.id(source)
-                    Text(options.isEmpty ? "离线词典暂未收录" : "选出在这句话里的含义")
-                        .font(.headline)
+                    HStack {
+                        Text(options.isEmpty ? "填写本句义" : "选择词义").font(.headline)
+                        Spacer()
+                        if !manual && !options.isEmpty {
+                            Button("只记本句义") {
+                                editMeaning(personal)
+                            }.frame(minHeight:44).accessibilityIdentifier("sense.manual")
+                        }
+                    }
+                    if manual || options.isEmpty {
+                        TextField("只写原句中用到的意思", text:$personal, axis:.vertical)
+                            .lineLimit(1...4).focused($typing).cardSurface()
+                            .accessibilityIdentifier("sense.custom")
+                            .onAppear { if manual { typing = true } }
+                        if proposedMeaning.count > 100 {
+                            Text("请再删去 \(proposedMeaning.count - 100) 个字。")
+                                .font(.footnote).foregroundStyle(.red)
+                        }
+                    }
                     ForEach(options) { sense in
                         Button {
                             selected = sense.id; manual = false; typing = false
@@ -222,8 +256,9 @@ struct MeaningPicker: View {
                             HStack(spacing:12) {
                                 Image(systemName:!manual && selected == sense.id ? "checkmark.circle.fill" : "circle")
                                     .font(.title3).foregroundStyle(.tint)
-                                Text(sense.part).foregroundStyle(Ink.secondaryText)
-                                Text(sense.meaning).font(.headline)
+                                Text(sense.part).foregroundStyle(Ink.secondaryText).fixedSize()
+                                Text(sense.meaning).font(.headline).multilineTextAlignment(.leading)
+                                    .fixedSize(horizontal:false,vertical:true)
                                 Spacer()
                             }.cardSurface()
                         }.buttonStyle(.plain)
@@ -234,34 +269,46 @@ struct MeaningPicker: View {
                                 }
                             }.accessibilityIdentifier("sense." + sense.id)
                     }
-                    if manual || options.isEmpty {
-                        TextField("写下本句中的含义", text:$personal, axis:.vertical)
-                            .lineLimit(1...3).focused($typing).cardSurface()
-                            .accessibilityIdentifier("sense.custom")
-                    } else {
-                        Button("都不合适，自己填写") { manual = true; typing = true }
-                            .accessibilityIdentifier("sense.manual")
-                    }
-                    WordDetails(term:source.selected,senses:options)
-                    Text("候选来自精编词条、ECDICT 或你保存的释义。仅收藏你确认的意思。")
+                    WordDetails(term:source.selected,senses:options,editGloss:editMeaning)
+                    Text("来自精编词条、ECDICT 和你的收藏。可从详情填入后编辑。")
                         .font(.footnote).foregroundStyle(Ink.secondaryText)
                     if existing != nil {
                         Button("移除此处收藏",role:.destructive) { removing = true }
                     }
                 }.padding(20)
             }
+            .scrollDismissesKeyboard(.interactively)
             .safeAreaInset(edge:.bottom) {
-                Button(existing == nil ? "确认并收藏" : "更新此处词义") { save() }
-                    .buttonStyle(StudyButton()).padding(.horizontal,20).padding(.vertical,10)
-                    .disabled(manual || options.isEmpty ? personal.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty : selected == nil)
-                    .background(.bar).accessibilityIdentifier("sense.save")
+                let meaning = proposedMeaning
+                VStack(alignment:.leading,spacing:6) {
+                    if !meaning.isEmpty {
+                        Text("将保存 · \(meaning)").font(.subheadline).lineLimit(2)
+                            .accessibilityIdentifier("sense.preview")
+                    }
+                    Button(existing == nil ? "确认并收藏" : "更新此处词义") { save() }
+                        .buttonStyle(StudyButton())
+                        .disabled(meaning.isEmpty || ((manual || options.isEmpty) && meaning.count > 100))
+                        .accessibilityIdentifier("sense.save")
+                }.padding(.horizontal,20).padding(.vertical,10).background(.bar)
             }
             .background(Ink.canvas)
             .navigationTitle("确认词义").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement:.cancellationAction) {
-                Button("取消") { dismiss() }.accessibilityIdentifier("sense.cancel")
-            } }
-            .onAppear { selected = existing?.sense.id }
+            .toolbar {
+                ToolbarItem(placement:.cancellationAction) {
+                    Button("取消") {
+                        if unsavedEdit { discard = true } else { dismiss() }
+                    }.accessibilityIdentifier("sense.cancel")
+                }
+                ToolbarItem(placement:.keyboard) {
+                    Button("收起键盘") { typing = false }
+                }
+            }
+            .interactiveDismissDisabled(unsavedEdit)
+            .confirmationDialog("放弃刚刚填写的本句义？",isPresented:$discard,titleVisibility:.visible) {
+                Button("放弃填写",role:.destructive) { dismiss() }
+                Button("继续编辑",role:.cancel) { typing = true }
+            }
+            .onAppear { if selected == nil && !manual { selected = existing?.sense.id } }
             .confirmationDialog("移除此处收藏？其他出处会保留。", isPresented:$removing, titleVisibility:.visible) {
                 Button("移除",role:.destructive) {
                     do {

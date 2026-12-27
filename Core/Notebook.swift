@@ -101,8 +101,15 @@ public struct Notebook: Codable, Equatable, Sendable {
     public func candidates(_ term: String, using dictionary: Reading) -> [Sense] {
         var result = dictionary.lookup(term)
         let key = Reading.normalize(term)
-        for mark in marks where Reading.normalize(mark.sense.term) == key {
-            if !result.contains(where: { $0.id == mark.sense.id }) { result.append(mark.sense) }
+        // Show the same snapshot we will actually store, even if an updated
+        // dictionary now supplies a different gloss or clue for this ID.
+        var seen = Set<String>()
+        for mark in marks where seen.insert(mark.sense.id).inserted && Reading.normalize(mark.sense.term) == key {
+            if let i = result.firstIndex(where: { $0.id == mark.sense.id }) {
+                result[i] = mark.sense
+            } else {
+                result.append(mark.sense)
+            }
         }
         return result
     }
@@ -112,6 +119,9 @@ public struct Notebook: Codable, Equatable, Sendable {
     private mutating func put(_ sense: Sense, at source: SourceAnchor) throws {
         guard revision(source.revision)?.resolves(source) == true,
               Reading.normalize(source.selected) == Reading.normalize(sense.term) else { throw StudyError.stale }
+        if let saved = marks.first(where: { $0.sense.id == sense.id }), saved.sense != sense {
+            throw StudyError.senseConflict
+        }
         if at(source)?.sense.id == sense.id { return }
         marks.removeAll { $0.source == source }
         marks.append(Mark(source: source, sense: sense))
@@ -129,6 +139,15 @@ public struct Notebook: Codable, Equatable, Sendable {
         let term = Reading.normalize(source.selected)
         if let match = candidates(term, using: dictionary).first(where: { $0.meaning == clean }) {
             try put(match, at: source)
+            return
+        }
+        // An edit A → B → A can temporarily remove A's last mark. Only
+        // restore an exact personal answer for this same version and range.
+        if let previous = attempts.last(where: {
+            $0.source == source && $0.senseID.hasPrefix("personal.") &&
+            $0.detail?.sense.term == term && $0.detail?.sense.meaning == clean
+        })?.detail?.sense {
+            try put(previous, at: source)
             return
         }
         try put(Sense(id: "personal." + UUID().uuidString, term: term,
@@ -183,26 +202,51 @@ public struct Notebook: Codable, Equatable, Sendable {
                           choice:choice,detail:nil,date:date,calendar:calendar)
     }
 
+    // On load check all anchors. During an update, unchanged marks on
+    // unchanged revisions were already checked when the file was opened.
+    fileprivate func validateMarks(previous: Notebook? = nil) throws {
+        var byID = [String: Sense]()
+        var unchanged = [SourceAnchor: Sense]()
+        if let old = previous {
+            for mark in old.marks {
+                unchanged[mark.source] = mark.sense
+                byID[mark.sense.id] = mark.sense
+            }
+        }
+        var sources = Set<SourceAnchor>()
+        var toCheck = [String: [SourceAnchor]]()
+        for mark in marks {
+            let sense = mark.sense
+            guard sources.insert(mark.source).inserted, !sense.meaning.isEmpty else { throw StudyError.damaged }
+            if let old = byID[sense.id], old != sense {
+                throw previous == nil ? StudyError.damaged : StudyError.senseConflict
+            }
+            byID[sense.id] = sense
+            if unchanged[mark.source] != sense {
+                guard Reading.normalize(mark.source.selected) == Reading.normalize(sense.term)
+                else { throw StudyError.damaged }
+                toCheck[mark.source.revision, default: []].append(mark.source)
+            }
+        }
+        for (id, group) in toCheck {
+            guard let v = revision(id) else { throw StudyError.damaged }
+            let lines = v.sentences
+            guard group.allSatisfy({ v.resolves($0, in: lines) }) else { throw StudyError.damaged }
+        }
+    }
+
     func validate() throws {
         for (key,asset) in media ?? [:] {
             guard let kind = versions.first(where:{ $0.document == key })?.origin, asset.valid(for:kind)
             else { throw StudyError.damaged }
         }
-        guard schema == 1, Set(versions.map(\.id)).count == versions.count,
-              Set(marks.map(\.source)).count == marks.count else { throw StudyError.damaged }
+        guard schema == 1, Set(versions.map(\.id)).count == versions.count else { throw StudyError.damaged }
         var counts = [String:Int]()
         for v in versions {
             counts[v.document, default: 0] += 1
             guard counts[v.document] == v.number, !v.body.isEmpty else { throw StudyError.damaged }
         }
-        var senses = [String:Sense]()
-        for mark in marks {
-            guard revision(mark.source.revision)?.resolves(mark.source) == true,
-                  Reading.normalize(mark.source.selected) == Reading.normalize(mark.sense.term),
-                  !mark.sense.meaning.isEmpty else { throw StudyError.damaged }
-            if let old = senses[mark.sense.id], old != mark.sense { throw StudyError.damaged }
-            senses[mark.sense.id] = mark.sense
-        }
+        try validateMarks()
         for row in attempts {
             guard row.source.map({ revision($0.revision) != nil }) ?? (row.detail != nil),
                   row.detail.map({ $0.sense.id == row.senseID }) ?? true,
@@ -235,6 +279,9 @@ public struct NotebookFile: Sendable {
         var candidate = book
         let output = try change(&candidate)
         guard candidate != book else { return output }
+        if candidate.marks != book.marks {
+            try candidate.validateMarks(previous: book)
+        }
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try JSONEncoder().encode(candidate).write(to: url, options: [.atomic])
         book = candidate

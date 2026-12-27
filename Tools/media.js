@@ -25,7 +25,7 @@ function player(url,track,editable=false){
  row(btn('rewind','退 5 秒')+btn('rateAudio','1×')+
  (clip?btn('abToggle','听全文'):'')+'<small id="loopInfo">'+(clip?'循环 '+clip.start.toFixed(1)+' – '+clip.end.toFixed(1)+' 秒':'原声 · '+track.duration.toFixed(1)+' 秒')+'</small>')+
  (editable?'<details id="ab"><summary>设置循环片段</summary>'+
- '<p>拖动进度条后标记，或直接输入秒数。每份材料可保留一个片段。</p>'+
+ '<p>拖动进度条后标记，或直接输入秒数。所有版本和收藏共享本材料最近记住的片段。</p>'+
  '<div class="cut"><label>起点（秒）<input id="from" type="number" min="0" step="0.1" value="'+(clip?.start??0)+'"></label>'+
  '<label>终点（秒）<input id="until" type="number" min="0" step="0.1" value="'+(clip?.end??Math.floor(track.duration*10)/10)+'"></label></div>'+
  row(btn('markStart','设起点')+btn('markEnd','设终点')+btn('clip','记住片段','primary')+(clip?btn('clearClip','清除记录'):''))+'</details>':'')+'</div>'
@@ -94,7 +94,7 @@ function transcribe(){
    draft.raw=r.text
    $('body').value=r.text
    document.querySelector('[data-a=transcribe]').hidden=true
-   status.textContent='转写完成，请对照原声校对。修改后保存会保留 V1 初稿。'
+   status.textContent='转写完成，请对照原声校对。清空正文仍会保留原声和 V1 初稿。'
  }).catch(error=>{if(speechToken===token&&status.isConnected)status.textContent=error.message})
  .finally(()=>{if(speechToken===token)speechToken=null})
 }

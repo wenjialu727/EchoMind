@@ -46,6 +46,51 @@ final class ImportContextTests: XCTestCase {
         XCTAssertThrowsError(try ContextReply.checked(Data(repeating:0,count:16000),for:req,allowed:[]))
     }
 
+    private func checkedReply(_ gloss: String, id: String? = nil,
+                              options: [(String,String)], reason: String = "句中有线索") throws -> ContextReply {
+        let anchor = try SourceAnchor(revision:"v",sentence:"0",text:"The police dropped the charge.",
+                                      surface:"charge",occurrence:0)
+        let entries = options.map { ["id":$0.0,"meaning":$0.1,"term":"charge","clue":"","part":"释"] }
+        let senses = try JSONDecoder().decode([Sense].self,from:JSONSerialization.data(withJSONObject:entries))
+        var obj = ["status":id == nil ? "suggested" : "matched","gloss":gloss,"reason":reason,
+                   "translation":"警察撤销了指控。","model":"older-bridge"]
+        obj["choice"] = id
+        return try ContextReply.checked(JSONSerialization.data(withJSONObject:obj),
+                                        for:ContextRequest(anchor),options:senses)
+    }
+
+    func testContradictorySuggestionsFromOlderBridgeCannotBeApplied() throws {
+        let options = [("charge.price","收费"),("charge.power","给……充电")]
+        let denial = "charge在这里是“控诉”或“指控”的意思，而不是“收费”或“给……充电”的意思。"
+        for reply in [try checkedReply("给……充电",options:options,reason:denial),
+                      try checkedReply(" “给...充电” 。",id:"charge.price",options:options),
+                      try checkedReply("收费",id:"charge.power",options:options),
+                      try checkedReply("应对",id:"one",options:[("one","地址"),("two","处理，应对")])] {
+            XCTAssertEqual(reply.status,"uncertain")
+            XCTAssertNotNil(reply.reason)
+            XCTAssertNil(reply.gloss)
+            XCTAssertNil(reply.choice)
+            XCTAssertNil(reply.translation)
+        }
+    }
+
+    func testParaphrasesAndUnsentGlossesRemainEditable() throws {
+        let options = [("charge.price","收费"),("charge.power","给……充电"),("personal.1","指控")]
+        XCTAssertEqual(try checkedReply("指控",options:options).status,"suggested")
+        XCTAssertThrowsError(try checkedReply("指控",id:"personal.1",options:options))
+        XCTAssertThrowsError(try checkedReply("收费",id:"unknown",options:options))
+        XCTAssertEqual(try checkedReply("收取费用",id:"charge.price",options:options).choice,"charge.price")
+        XCTAssertEqual(try checkedReply("免费充电",id:"charge.power",options:options).status,"matched")
+        XCTAssertEqual(try checkedReply("费用",id:"one",options:[("one","费用，收费"),("two","指控，费用")]).choice,"one")
+        let truncated = (1...7).map { ("dict.1.\($0)","第\($0)义") }
+        for i in [6,7] {
+            XCTAssertEqual(try checkedReply("第\(i)义",options:truncated).status,"suggested")
+        }
+        let long = String(repeating:"甲",count:86)
+        XCTAssertEqual(try checkedReply(long,options:[("long",long)]).status,"suggested")
+        XCTAssertEqual(try checkedReply("补充释义",options:[]).status,"suggested")
+    }
+
     func testTransportRestrictions() throws {
         XCTAssertEqual(try ContextClient.endpoint(ContextClient.local).absoluteString,"http://127.0.0.1:8765/v1/context")
         XCTAssertNoThrow(try ContextClient.endpoint("https://example.org"))

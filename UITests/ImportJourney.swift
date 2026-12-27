@@ -74,6 +74,9 @@ final class ImportJourney: XCTestCase {
         print("PROBE IMPORT OCR \(editor.value as? String ?? "")")
         capture("32-ocr")
         button("editor.clear")
+        let note = app.staticTexts["editor.saveNote"]
+        XCTAssertTrue(note.waitForExistence(timeout:10))
+        XCTAssertTrue(note.label.contains("保留整张原图和识别初稿"))
         editor.tap()
         editor.typeText("The plane will take off at six.")
         button("editor.save")
@@ -98,7 +101,7 @@ final class ImportJourney: XCTestCase {
         button("context.ask")
         let reply = app.staticTexts["context.translation"]
         let offline = app.staticTexts["context.failed"]
-        let result = app.staticTexts.matching(NSPredicate(format:"identifier == 'context.translation' OR identifier == 'context.failed'"))
+        let result = app.staticTexts.matching(NSPredicate(format:"identifier == 'context.translation' OR identifier == 'context.failed' OR identifier == 'context.uncertain'"))
         XCTAssertTrue(result.firstMatch.waitForExistence(timeout:128))
         if reply.exists {
             print("PROBE CONTEXT \(scene) translation=\(reply.label)")
@@ -107,6 +110,11 @@ final class ImportJourney: XCTestCase {
                 XCTAssertTrue(proposal.exists)
                 print("PROBE CONTEXT sense suggestion=\(proposal.label)")
             }
+        } else if app.staticTexts["context.uncertain"].exists {
+            XCTAssertEqual(scene,"37-context")
+            XCTAssertFalse(app.buttons["context.apply"].exists)
+            XCTAssertTrue(app.buttons["sense.manual"].exists)
+            print("PROBE CONTEXT \(scene) uncertain, no automatic suggestion")
         } else {
             XCTAssertTrue(offline.exists)
             print("PROBE CONTEXT \(scene) offline \(offline.label)")
@@ -130,6 +138,9 @@ final class ImportJourney: XCTestCase {
         ask("37-context")
         XCTAssertFalse(app.buttons["sense.save"].isEnabled)
         button("sense.bank.shore")
+        let preview = app.staticTexts["sense.preview"]
+        XCTAssertTrue(preview.waitForExistence(timeout:5))
+        XCTAssertTrue(preview.label.contains("河岸"))
         button("sense.save")
         XCTAssertTrue(app.staticTexts["reader.notice"].waitForExistence(timeout:15))
         XCTAssertTrue(app.staticTexts["reader.notice"].label.contains("河岸"))

@@ -10,6 +10,7 @@ public enum StudyError: String, Error, LocalizedError, Equatable {
     case meaning = "请确认一项词义，或填写 1 到 100 字的释义。"
     case recorded = "这道题已经记录，请继续下一题。"
     case damaged = "学习记录无法读取。原文件已保留，没有覆盖。"
+    case senseConflict = "这条释义与原记录不一致。原记录已保留，请改用本句义。"
     public var errorDescription: String? { rawValue }
 }
 
@@ -104,8 +105,13 @@ public struct Revision: Identifiable, Codable, Equatable, Sendable {
     public var sentences: [Sentence] { Sentence.split(body) }
 
     public func resolves(_ source: SourceAnchor) -> Bool {
+        guard source.revision == id else { return false }
+        return resolves(source, in: sentences)
+    }
+
+    // Allow the store to parse one revision once when checking many anchors.
+    func resolves(_ source: SourceAnchor, in lines: [Sentence]) -> Bool {
         guard source.revision == id, let n = Int(source.sentence) else { return false }
-        let lines = sentences
         guard lines.indices.contains(n) else { return false }
         let line = lines[n]
         guard source.resolve(revision: id, sentence: String(n), text: line.text) != nil,

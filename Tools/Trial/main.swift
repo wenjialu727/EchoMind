@@ -6,7 +6,7 @@ struct Input: Decodable {
     let revision, title, text, choice, meaning: String?
     let line, first, last: Int?
     let remembered: Bool?
-    let raw, kind: String?
+    let raw, kind, lessonID: String?
     let plan: StudyPlan?
     let pages: [String]?
     let count: Int?
@@ -20,6 +20,9 @@ struct Trial {
     var source: SourceAnchor?
     var question: Lesson?
     var exercises: [StudyItem] = []
+    var exerciseBatch: PracticeBatch?
+    var exerciseKind: Drill?
+    var exerciseDay: Date?
     var singleRetry = false
     var dayOffset = 0
 
@@ -46,7 +49,7 @@ struct Trial {
         let dict = dictionary
         var current = cmd.revision.flatMap { file.book.revision($0) }
         let today = Date()
-        if cmd.action == "tomorrow" { dayOffset += 1; question = nil; exercises = [] }
+        if cmd.action == "tomorrow" { dayOffset += 1; question = nil; exercises = []; exerciseBatch = nil }
         let now = Calendar.current.date(byAdding:.day,value:dayOffset,to:today) ?? today
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyy-MM-dd"
@@ -83,12 +86,15 @@ struct Trial {
             try file.update { try $0.configure(cmd.plan,using:dict.catalog) }
             question = nil
             exercises = []
+            exerciseBatch = nil
         case "pause":
             guard let id = cmd.choice, let paused = cmd.remembered,
                   dict.catalog.contains(id,in:.combined) || file.book.cards.contains(where:{ $0.id == id }) else {
                 throw PlanError.invalid
             }
             try file.update { $0.pause(id,paused:paused) }
+            exercises = []
+            exerciseBatch = nil
         case "browse":
             guard let name = cmd.kind, let chosen = ExamBook(rawValue:name) else { throw PlanError.invalid }
             let previous = file.book.historyBySense
@@ -105,6 +111,8 @@ struct Trial {
         case "reopen":
             file = try NotebookFile(url:path)
             question = nil
+            exercises = []
+            exerciseBatch = nil
             source = nil
         case "create","edit":
             if cmd.action == "edit" && current == nil { throw StudyError.stale }
@@ -131,7 +139,9 @@ struct Trial {
             response["focus"] = try fragments(anchor)
             response["context"] = try encode(ContextRequest(anchor))
             response["entries"] = dict.lexicon?.entries(anchor.selected).map {
-                ["word":$0.word,"sound":$0.phonetic,"lines":$0.glosses,"usage":$0.usage ?? ""] as [String:Any]
+                ["word":$0.word,"sound":$0.phonetic,"lines":$0.glosses,
+                 "meanings":$0.glosses.map { LexicalEntry.splitGloss($0).meaning },
+                 "usage":$0.usage ?? ""] as [String:Any]
             } ?? []
             response["options"] = try encode(file.book.candidates(anchor.selected,using:dict))
         case "save":
@@ -143,29 +153,44 @@ struct Trial {
             source = nil
         case "review":
             exercises = []
+            exerciseBatch = nil
             singleRetry = false
             question = try file.update { try $0.begin(using:dict,on:now) }
         case "practice":
             guard let kind = cmd.kind.flatMap(Drill.init(rawValue:)) else { throw PlanError.empty }
-            let items = file.book.practiceItems(kind,using:dict,on:now)
             if let id = cmd.choice {
+                let items = file.book.practiceItems(kind,using:dict,on:now)
                 guard let target = items.first(where:{ $0.id == id }),
                       file.book.historyBySense[id]?.weak == true else { throw PlanError.changed }
+                exerciseBatch = nil
                 exercises = [target]
-            } else { exercises = Array(items.prefix(30)) }
+            } else {
+                let batch = file.book.practiceBatch(kind,using:dict,on:now,page:cmd.first ?? 0)
+                guard !batch.items.isEmpty else { throw PlanError.empty }
+                exercises = batch.items
+                exerciseBatch = batch
+            }
+            exerciseKind = kind
+            exerciseDay = now
             singleRetry = cmd.choice != nil
             guard !exercises.isEmpty else { throw PlanError.empty }
             question = file.book.practice(exercises.removeFirst(),kind:kind,using:dict,on:now)
         case "practiceNext":
-            guard let kind = cmd.kind.flatMap(Drill.init(rawValue:)), !exercises.isEmpty else { throw PlanError.empty }
+            guard let kind = cmd.kind.flatMap(Drill.init(rawValue:)), kind == exerciseKind,
+                  question == nil, let started = exerciseDay,
+                  Calendar.current.isDate(started,inSameDayAs:now), !exercises.isEmpty
+            else { throw PlanError.changed }
             question = file.book.practice(exercises.removeFirst(),kind:kind,using:dict,on:now)
         case "reveal":
             guard let item = question else { throw StudyError.stale }
+            if let id = cmd.lessonID, id != item.id { throw PlanError.changed }
             question = try file.update { try $0.help(item,on:now) }
         case "answer":
             guard let item = question else { throw StudyError.recorded }
+            if let id = cmd.lessonID, id != item.id { throw PlanError.changed }
             let answer: Response
-            if let rating = cmd.kind.flatMap(Rating.init(rawValue:)) { answer = .rating(rating) }
+            if cmd.kind == "giveUp" { answer = .giveUp }
+            else if let rating = cmd.kind.flatMap(Rating.init(rawValue:)) { answer = .rating(rating) }
             else if let typed = cmd.text { answer = .spelling(typed) }
             else if let success = cmd.remembered { answer = .recall(success) }
             else { answer = .choice(cmd.choice ?? "") }
@@ -180,13 +205,21 @@ struct Trial {
             }
             response["correct"] = item.item.sense.meaning
             response["term"] = item.item.sense.term
-            response["status"] = result.attempt?.title ?? (result.success ? "加练通过" : "再巩固一下")
+            response["status"] = result.attempt?.title ?? (result.gaveUp == true ? "未掌握" : result.success ? "加练通过" : "再巩固一下")
             response["again"] = exercises.isEmpty ? "" : (item.drill?.rawValue ?? "")
+            if item.drill != nil, exercises.isEmpty, let batch = exerciseBatch, batch.hasNext {
+                response["nextBatch"] = batch.page + 1
+            }
             if let first = result.attempt { response["next"] = formatter.string(from:first.next) }
         default: throw StudyError.stale
         }
         if ["review","reveal","practice","practiceNext"].contains(cmd.action), let q = question {
             response["lesson"] = try encode(q)
+            if q.format == .spelling { response["spellingMeaning"] = q.spellingMeaning }
+            response["seen"] = q.answerSeen
+            if q.drill != nil, let batch = exerciseBatch, batch.pageCount > 1 {
+                response["batch"] = batch.rangeLabel
+            }
             if let prompt = q.spellingPrompt { response["spellingPrompt"] = prompt }
             response["options"] = try encode(q.options)
             response["label"] = q.item.label
@@ -226,16 +259,28 @@ struct Trial {
         }
         let schedule = book.agenda(using:dict.catalog,on:now)
         let records: [[String:Any]] = schedule.today.reversed().map { row in
-            ["term":row.detail?.sense.term ?? row.source?.selected ?? "","result":row.title,
-             "meaning":row.detail?.sense.meaning ?? "",
-             "new":row.isNew,"next":formatter.string(from:row.next)]
+            let term = row.detail?.sense.term ?? row.source?.selected ?? ""
+            let hidden = schedule.hidesForSpelling(term)
+            return ["term":hidden ? "拼写练习" : term,"result":row.title,
+                    "meaning":hidden ? "待测词已隐藏" : (row.detail?.sense.meaning ?? ""),
+                    "new":row.isNew,"next":formatter.string(from:row.next)]
+        }
+        if ["configure","tomorrow","load","reopen"].contains(cmd.action) {
+            var pages = [String:[String]]()
+            for kind in Drill.allCases {
+                let first = book.practiceBatch(kind,using:dict,on:now)
+                if first.pageCount > 1 {
+                    pages[kind.rawValue] = (0..<first.pageCount).map { first.rangeLabel(for:$0) }
+                }
+            }
+            response["batches"] = pages
         }
         response["agenda"] = ["due":schedule.due.count,"fresh":schedule.fresh.count,"learned":schedule.learned,
                               "reviewed":schedule.reviewed,"covered":schedule.covered,"total":schedule.total,
                               "weak":schedule.weak.count,"practiced":schedule.practiced,"corrected":schedule.corrected,
                               "resumed":schedule.resumed,"today":records,"date":formatter.string(from:now),
                               "canSpell":schedule.canSpell,"canRecap":schedule.canRecap,
-                              "simulated":dayOffset,"next":schedule.queue.first?.sense.term ?? ""] as [String:Any]
+                              "simulated":dayOffset,"next":schedule.nextPreview ?? ""] as [String:Any]
         response["titles"] = Dictionary(uniqueKeysWithValues:ExamBook.allCases.map {
             ($0.rawValue,$0.title + " · " + String(dict.catalog.count($0)) + " 词")
         })
