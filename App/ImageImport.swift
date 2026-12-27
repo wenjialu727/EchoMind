@@ -165,7 +165,10 @@ private struct ImagePreparation: View {
     @State private var rotated: CGImage?
     @State private var showingOriginal = false
     @State private var trimming = false
-    @State private var top = 0.0, bottom = 0.0, left = 0.0, right = 0.0
+    @State private var top = 0.0
+    @State private var bottom = 0.0
+    @State private var left = 0.0
+    @State private var right = 0.0
     @State private var busy = false
     @State private var error: String?
 

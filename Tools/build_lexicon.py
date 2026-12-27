@@ -53,7 +53,7 @@ def build(source, coverage):
             if not (common or forms or ipa or (word.islower() and
                     ((" " in key and key.count(" ") <= 3) or re.match(r"^[a-z]{1,5}\.", cn)))):
                 continue
-            glosses = [" ".join(g.split()) for g in cn.replace("\\n", "\n").splitlines() if CJK.search(g)]
+            glosses = [" ".join(g.split()) for g in cn.replace("\\r", "").replace("\\n", "\n").splitlines() if CJK.search(g)]
             if not glosses or (key in rows and word != key):
                 continue
             props = dict(item.split(":", 1) for item in forms.split("/") if ":" in item)
@@ -72,10 +72,25 @@ def build(source, coverage):
     # Two independently written supplements for otherwise missing accented forms.
     rows["cliché"] = ["", "n. 陈词滥调", "", ""]
     rows["résumé"] = ["", "n. 简历；摘要", "", ""]
+    for form in ["was","am","are","were","been","being","is","does","did","done","doing"]:
+        if form in rows:
+            rows[form][2] = "do" if form.startswith("d") else "be"
+    usage = {}
+    with Path(__file__).with_name("Usage.tsv").open(encoding="utf-8") as lines:
+        for line in lines:
+            number, text = line.strip().split("\t")
+            words = text.lower()[:-1].split()
+            for n in [1,2,3]:
+                for i in range(len(words)-n+1):
+                    key = " ".join(words[i:i+n])
+                    if key in rows and key not in usage:
+                        usage[key] = ("#" + number + " " + text)
     buf = io.BytesIO()
     offsets = []
     for word, fields in sorted(rows.items()):
         offsets.append(buf.tell())
+        if word in usage:
+            fields.append(usage[word])
         buf.write("\t".join(f.replace("\t", " ") for f in [word]+fields).encode())
     offsets.append(buf.tell())
     temp = OUT.with_suffix(".elex.tmp")
@@ -84,7 +99,7 @@ def build(source, coverage):
         out.write(struct.pack(f"<{len(offsets)+1}I", len(rows), *offsets))
         out.write(buf.getbuffer())
     temp.replace(OUT)
-    print(len(rows), "keys,", sum(bool(v[1]) for v in rows.values()), "entries,", OUT.stat().st_size,
+    print(len(rows), "keys,", sum(bool(v[1]) for v in rows.values()), "entries,", len(usage), "example links,", OUT.stat().st_size,
           "bytes,", hashlib.sha256(OUT.read_bytes()).hexdigest())
     if coverage:
         with coverage.open(encoding="utf-8-sig") as f:

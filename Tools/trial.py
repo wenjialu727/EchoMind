@@ -1,17 +1,22 @@
 """Temporary on-device workflow mirror for Windows. Run python Tools/trial.py --test or open the trial."""
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from contextlib import ExitStack
+from threading import Lock
+import base64, io
 import json, secrets, subprocess, sys, time, webbrowser
 
 ROOT = Path(__file__).resolve().parents[1]
 TOOLS = ROOT / "Tools"
+sys.path.insert(0, str(ROOT / "Server"))
+from local_model import local_model
 DEMO = "We see the river bank. Planes take off now."
 
 
 def engine():
     cmd = ["docker", "run", "-i", "--rm", "--pull=never", "--network", "none",
            "--tmpfs", "/tmp:exec", "-e", "HOME=/tmp", "-w", "/work"]
-    for name in ("Core", "Resources/Learning.json", "Resources/Starter.json", "Tools/Trial"):
+    for name in ("Core", "Resources/Learning.json", "Resources/Starter.json", "Resources/English.elex", "Tools/Trial"):
         cmd += ["--mount", f"type=bind,src={ROOT / name},dst=/work/{name},readonly"]
     cmd += ["swift:6.1.2-noble", "bash", "-ec",
             "swiftc Core/*.swift Tools/Trial/main.swift -o /tmp/trial; exec /tmp/trial"]
@@ -55,16 +60,74 @@ def check(child):
     assert result["result"]["success"] and result["due"] == 1
     assert "error" in send(child, {"action": "answer", "choice": "take-off.remove"})
     assert exchange("reopen")["answers"] == 1
-    personal = exchange("create", text="The lantern flickered.")["revision"]["id"]
+    decoded = exchange("decode", raw=base64.b64encode(b"\xef\xbb\xbfThe lantern flickered.").decode())
+    imported = exchange("create", text=decoded["text"], raw="The lantern flickerecl.", kind="image")
+    assert len(imported["versions"]) == 2 and imported["revision"]["number"] == 2
+    details = exchange("select", revision=imported["revision"]["id"], line=0, first=1)
+    assert "灯笼" in details["options"][0]["meaning"] and details["entries"][0]["sound"]
+    assert details["context"]["start"] == 4 and details["context"]["term"] == "lantern"
+    personal = exchange("create", text="The qzxvplorn flickered.")["revision"]["id"]
     assert not exchange("select", revision=personal, line=0, first=1)["options"]
     exchange("save", revision=personal, meaning="灯笼")
     assert not exchange("review")["options"]
     assert exchange("reveal")["correct"] == "灯笼"
     assert not exchange("answer", remembered=False)["result"]["success"]
-    print("PASS: 2 versions, exact source, 2 reloads, phrase, choice, duplicate rejection, custom recall.")
+    print("PASS: imports, dictionary, context anchor, history, reloads, phrase, choice, duplicate rejection, recall.")
+    if "--coverage" in sys.argv:
+        import csv
+        with open(sys.argv[sys.argv.index("--coverage")+1], encoding="utf-8-sig") as f:
+            words = sorted({x["lookup"].strip().lower() for x in csv.DictReader(f)})
+        stats = exchange("coverage", text="\n".join(words))
+        print("Swift lookup:", len(words), stats)
 
 
-def serve(child):
+def recognize(encoded):
+    from PIL import Image
+    from rapidocr_onnxruntime import RapidOCR
+    data = base64.b64decode(encoded, validate=True)
+    with Image.open(io.BytesIO(data)) as image:
+        if image.format != "PNG" or max(image.size) > 2400:
+            raise ValueError()
+    result, _ = RapidOCR(intra_op_num_threads=3, inter_op_num_threads=1)(data)
+    lines = []
+    for box, word, _ in result or []:
+        y = sum(p[1] for p in box) / 4
+        height = max(p[1] for p in box) - min(p[1] for p in box)
+        if lines and abs(y - lines[-1][0]) < height * 0.45:
+            lines[-1][1].append(word)
+        else:
+            lines.append((y, [word]))
+    text = "\n".join(" ".join(row) for _, row in lines)
+    if not text or len(text) > 20000 or not any(c.isascii() and c.isalpha() for c in text):
+        raise ValueError()
+    return text
+
+
+def serve(child, resources):
+    ai = None
+    swift_lock, ai_lock, ocr_lock = Lock(), Lock(), Lock()
+
+    def respond(command):
+        nonlocal ai
+        if command["action"] == "context":
+            if not ai_lock.acquire(False):
+                return {"error": "上个请求仍在计算，请稍后重试。"}
+            try:
+                if ai is None:
+                    ai = resources.enter_context(local_model())
+                return ai.handle(command["input"])
+            except (RuntimeError, ValueError, OSError, KeyError, TypeError):
+                return {"error":"本机模型不可用或结果无法核实，请手选词义。"}
+            finally:
+                ai_lock.release()
+        if command["action"] == "ocr":
+            try:
+                with ocr_lock:
+                    return {"text":recognize(command["raw"])}
+            except Exception:
+                return {"error":"无法识别图片。请检查图片方向、清晰度和本机 RapidOCR 环境。"}
+        with swift_lock:
+            return send(child, command)
     route = "/" + secrets.token_urlsafe(24)
     html = (TOOLS / "trial.html").read_bytes()
     last_request = time.monotonic()
@@ -79,7 +142,7 @@ def serve(child):
             self.send_header("Content-Type", kind + "; charset=utf-8")
             self.send_header("Cache-Control", "no-store")
             self.send_header("Referrer-Policy", "no-referrer")
-            self.send_header("Content-Security-Policy", "default-src 'none'; connect-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
+            self.send_header("Content-Security-Policy", "default-src 'none'; connect-src 'self'; img-src blob: data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
@@ -94,19 +157,24 @@ def serve(child):
                 return self.send_error(403)
             try:
                 size = int(self.headers.get("Content-Length", "0"))
-                if not 0 < size <= 300000:
+                if not 0 < size <= 24000000:
                     return self.send_error(413)
                 command = json.loads(self.rfile.read(size))
-                response = send(child, command)
+                response = respond(command)
                 self.write_body(json.dumps(response).encode(), "application/json")
-            except (ValueError, TypeError):
+            except (ValueError, TypeError, KeyError):
                 self.send_error(400)
 
-    with HTTPServer(("127.0.0.1", 0), Handler) as server:
+    with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
         server.timeout = 1
         host = f"127.0.0.1:{server.server_port}"
         origin = "http://" + host
         print("仅本机试用，20 分钟无操作或关闭此窗口即结束，试用记录不保留。")
+        if "--browser-test" in sys.argv:
+            test = subprocess.Popen(["node", str(TOOLS / "trial_browser.cjs"), origin + route])
+            while test.poll() is None:
+                server.handle_request()
+            raise SystemExit(test.returncode)
         print(origin + route, flush=True)
         if "--no-browser" not in sys.argv:
             webbrowser.open(origin + route)
@@ -115,13 +183,16 @@ def serve(child):
 
 
 if __name__ == "__main__":
+    if not (ROOT / "Resources" / "English.elex").exists():
+        subprocess.run([sys.executable, str(TOOLS / "build_lexicon.py")], check=True)
     process = engine()
     try:
         send(process, {"action":"load"})
         if "--test" in sys.argv:
             check(process)
         else:
-            serve(process)
+            with ExitStack() as stack:
+                serve(process, stack)
     except KeyboardInterrupt:
         pass
     finally:

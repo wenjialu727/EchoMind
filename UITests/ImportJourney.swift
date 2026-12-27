@@ -96,7 +96,7 @@ final class ImportJourney: XCTestCase {
         button("context.ask")
         let reply = app.staticTexts["context.translation"]
         let offline = app.staticTexts["context.failed"]
-        let result = app.staticTexts.matching(NSPredicate(format:"identifier IN %@",["context.translation","context.failed"]))
+        let result = app.staticTexts.matching(NSPredicate(format:"identifier == 'context.translation' OR identifier == 'context.failed'"))
         XCTAssertTrue(result.firstMatch.waitForExistence(timeout:58))
         if reply.exists {
             print("PROBE CONTEXT \(scene) translation=\(reply.label)")

@@ -28,6 +28,7 @@ struct LanguageSettings: View {
                     }
                     Text("精编义项和示范例句由 EchoMind 提供。其余词条基于 ECDICT 筛选，含音标、分行释义和词形信息，部分字段可能缺失。cliché 和 résumé 释义为补写。")
                     Link("ECDICT · 39cfb96",destination:URL(string:"https://github.com/skywind3000/ECDICT/tree/39cfb9672c0906b63569e0453c2e6abfb9ab182a")!)
+                    Link("用法参考 · Tatoeba CC0 1.0",destination:URL(string:"https://tatoeba.org/en/downloads")!)
                     if let url = Bundle.main.url(forResource:"ECDICT-LICENSE",withExtension:"txt"),
                        let license = try? String(contentsOf:url,encoding:.utf8) {
                         DisclosureGroup("MIT 许可声明") { Text(license).font(.caption) }
@@ -83,13 +84,18 @@ struct WordDetails: View {
             return sense.clue.hasSuffix(".") ? sense.clue : nil
         }
         if !entries.isEmpty || !examples.isEmpty {
-            DisclosureGroup("词典详情与例句") {
+            DisclosureGroup("词典详情") {
                 VStack(alignment:.leading,spacing:8) {
                     ForEach(entries,id:\.word) { item in
                         Text([item.word,item.phonetic.isEmpty ? "" : "/\(item.phonetic)/"].joined(separator:"  ")).bold()
                         ForEach(Array(item.glosses.enumerated()),id:\.offset) { _, line in Text(line) }
                         Text(["résumé","cliché"].contains(item.word) ? "EchoMind 补写" : "ECDICT")
                             .font(.caption).foregroundStyle(.secondary)
+                        if let usage = item.usage, let gap = usage.firstIndex(of:" ") {
+                            Text(String(usage[usage.index(after:gap)...])).font(.system(.body,design:.serif))
+                            Text("用法参考 · Tatoeba CC0 \(String(usage[..<gap])) · 未按义项匹配")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
                     }
                     if !examples.isEmpty {
                         Divider()

@@ -12,7 +12,13 @@ JOURNEY = {"10-home": "01　阅读首页", "11-editor": "02　新建英文材料
            "16-book": "07　重启查看生词本", "17-source": "08　回到 V1 的原句", "18-quiz": "09　原句辨义",
            "19-answer": "10　核对结果", "20-progress": "11　重启核对进度",
            "21-correction": "12　错答与订正", "22-finished": "13　查看完成记录"}
-INPUTS = ["Core", "CoreTests", "App", "AppTests", "UITests", "Resources", "project.yml",
+IMPORTS = {"30-original":"01　对照导入的原图","31-processed":"02　旋转与裁切","32-ocr":"03　核对 OCR 初稿",
+           "33-corrected":"04　校对后保存 V2","34-raw":"05　重启回看 V1","35-txt":"06　导入 UTF-8 文本",
+           "36-lexicon":"07　离线查 lantern","37-context":"08　语境建议与离线处理",
+           "38-confirm":"09　手动确认词义","39-translation":"10　单句翻译"}
+STEPS = {**IMPORTS, **JOURNEY}
+INPUTS = ["Tools/build_lexicon.py","Tools/Usage.tsv","Tools/simulator_model.sh","Server/bridge.py",
+          "Core", "CoreTests", "App", "AppTests", "UITests", "Resources", "project.yml",
           "Tools/ios.sh", "Tools/narration.txt", "Package.swift", ".github/workflows/ios.yml"]
 
 
@@ -29,7 +35,7 @@ def inspect(run, layout, revision, tour=None):
     require((folder / "EchoMind.xcodeproj/project.pbxproj").is_file(), "Missing project")
     tests = (data / "tests.log").read_text(encoding="utf-8")
     for marker in ["testBundledReading", "testFourMeaningsAndReturn", "testLearningJourney",
-                   "testExtendedVocabularyIsBundled"]:
+                   "testImportPhoto", "testImportText", "testProductionIndex", "testExtendedVocabularyIsBundled"]:
         require(re.search(marker + r".*passed", tests), f"{layout} missing {marker}")
     require(re.search(r"\*\* TEST (?:EXECUTE )?SUCCEEDED \*\*", tests)
             and "No symbol named" not in tests, f"{layout} test failure")
@@ -37,7 +43,7 @@ def inspect(run, layout, revision, tour=None):
         require("BUILD SUCCEEDED" in (data / "release.log").read_text(encoding="utf-8"), "Release failed")
     captures = data / "captures"
     found = {}
-    scenes = {**JOURNEY, **SCENES}
+    scenes = {**STEPS, **SCENES}
     for test in json.loads((captures / "manifest.json").read_text(encoding="utf-8")):
         for record in test["attachments"]:
             for scene in scenes:
@@ -54,18 +60,21 @@ def inspect(run, layout, revision, tour=None):
     print(device, len(found), "screens")
     if tour is not None:
         images = []
-        for key in JOURNEY:
+        for key in STEPS:
             png = run / found[key]
             mime = "png" if png.suffix.lower() == ".png" else "jpeg"
             images.append(f"data:image/{mime};base64," + base64.b64encode(png.read_bytes()).decode())
-        tour[layout] = {"device": lines[-1].rsplit(" ", 1)[0], "images":images}
+        tour[layout] = {"device": lines[-1].rsplit(" ", 1)[0], "images":images,
+                        "context": "PROBE CONTEXT 37-context translation=" in tests,
+                        "translate": "PROBE CONTEXT 39-translation translation=" in tests}
         checks = [ln for ln in tests.splitlines() if "PROBE " in ln]
         print("\n".join(checks))
         print("Skipped checks:", len(re.findall(r"Test Case .* skipped ",tests)))
     def cards(items):
         return "".join(f'<a href="{found[key]}"><img loading="lazy" src="{found[key]}" alt="{label}">{label}</a>'
                        for key, label in items.items())
-    return (f'<h2>{device}</h2><section>{cards(JOURNEY)}</section>'
+    return (f'<h2>{device}</h2><section>{cards(IMPORTS)}</section>'
+            f'<details><summary>学习流程回归 · 13 张</summary><section>{cards(JOURNEY)}</section></details>'
             f'<details><summary>样文回归检查 · 5 张</summary><section>{cards(SCENES)}</section></details>')
 
 
@@ -77,9 +86,9 @@ def main(run):
     with ZipFile(simulator / "EchoMind-Simulator.zip") as app:
         require({"EchoMind.app/EchoMind", "EchoMind.app/Starter.json","EchoMind.app/Learning.json"}.issubset(app.namelist())
                 and app.testzip() is None, "Invalid simulator archive")
-        for name in ("Learning.json", "Starter.json"):
+        for name in ("Learning.json", "Starter.json","English.elex","ECDICT-LICENSE.txt"):
             require(app.read("EchoMind.app/" + name) == (ROOT / "Resources" / name).read_bytes(), "Resource mismatch")
-    tour = {"commit":revision[:7], "titles":[v.split("　",1)[1] for v in JOURNEY.values()]}
+    tour = {"commit":revision[:7], "titles":[v.split("　",1)[1] for v in STEPS.values()]}
     sections = "".join(inspect(run, layout, revision, tour) for layout in ("regular", "compact"))
     template = (ROOT / "Tools/tour.html").read_text(encoding="utf-8")
     (run / "replay.html").write_text(template.replace("__CAPTURES__", json.dumps(tour, ensure_ascii=False)
@@ -93,7 +102,7 @@ section{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(208px,100%
 a{color:inherit;text-decoration:none;display:block;text-align:center;font-weight:600} a:hover{color:#06836d}
 img{width:100%;display:block;border-radius:18px;margin-bottom:12px;box-shadow:0 3px 12px #153e3410}
 summary{padding:18px 0;cursor:pointer}h2{border-top:1px solid #cddecf;padding-top:20px}
-</style><h1>EchoMind · 阶段 2 模拟器实测</h1><p>从新建材料到重启后核对进度。点选截图可查看原图。词表由人工编写。</p>"""
+</style><h1>EchoMind · 阶段 3 模拟器实测</h1><p>点击查看原图。自编 PNG 与 TXT 使用正式文件读取路径，未自动操作系统选择器。语境服务是否返回结果请以各设备截图和日志为准。</p>"""
     (run / "index.html").write_text(page + f"<code>{revision}</code>" + sections + "</html>", encoding="utf-8")
     print("Verified", revision, run / "index.html", run / "replay.html")
 

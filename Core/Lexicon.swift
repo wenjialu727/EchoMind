@@ -6,6 +6,7 @@ public struct LexicalEntry: Sendable {
     public let glosses: [String]
     public let lemma: String
     public let tags: [String]
+    public let usage: String?
 
     func senses(for key: String) -> [Sense] {
         glosses.enumerated().compactMap { i, gloss in
@@ -51,10 +52,11 @@ public struct Lexicon: Sendable {
             let word = line.prefix(while: { $0 != 9 })
             if word.elementsEqual(key.utf8) {
                 let fields = String(decoding:line,as:UTF8.self).components(separatedBy:"\t")
-                guard fields.count == 5 else { return nil }
+                guard (5...6).contains(fields.count) else { return nil }
                 return LexicalEntry(word:key,phonetic:fields[1],
                                     glosses:fields[2].split(separator:"\n").map(String.init),
-                                    lemma:fields[3],tags:fields[4].split(separator:" ").map(String.init))
+                                    lemma:fields[3],tags:fields[4].split(separator:" ").map(String.init),
+                                    usage:fields.count == 6 ? fields[5] : nil)
             }
             if word.lexicographicallyPrecedes(key.utf8) { left = mid+1 } else { right = mid }
         }

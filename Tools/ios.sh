@@ -10,6 +10,7 @@ export LAYOUT=${LAYOUT:-regular}
 if [ "$phase" = prepare ]; then
   mkdir -p build
   python3 Tools/build_lexicon.py | tee build/lexicon.txt
+  python3 Server/test_bridge.py
   git rev-parse HEAD > build/revision.txt
   xcodebuild -version | tee -a build/revision.txt
   curl --fail --location --silent --show-error --retry 2 --max-time 60 \

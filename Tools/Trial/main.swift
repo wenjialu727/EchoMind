@@ -6,6 +6,7 @@ struct Input: Decodable {
     let revision, title, text, choice, meaning: String?
     let line, first, last: Int?
     let remembered: Bool?
+    let raw, kind: String?
 }
 
 struct Trial {
@@ -17,7 +18,8 @@ struct Trial {
 
     init() throws {
         dictionary = try Reading(data: Data(contentsOf:URL(fileURLWithPath:"Resources/Starter.json")),
-                                 supplement:Data(contentsOf:URL(fileURLWithPath:"Resources/Learning.json")))
+                                 supplement:Data(contentsOf:URL(fileURLWithPath:"Resources/Learning.json")),
+                                 lexicon:Lexicon(url:URL(fileURLWithPath:"Resources/English.elex")))
         file = try NotebookFile(url:path)
     }
 
@@ -37,6 +39,12 @@ struct Trial {
         var current = cmd.revision.flatMap { file.book.revision($0) }
         let now = Date()
         switch cmd.action {
+        case "decode":
+            guard let bytes = Data(base64Encoded:cmd.raw ?? "") else { throw ImportError.encoding }
+            return ["text":try TextImport.decode(bytes)]
+        case "coverage":
+            let terms = (cmd.text ?? "").components(separatedBy:"\n")
+            return ["size":dict.lexicon?.count ?? 0,"missing":terms.filter { dict.lookup($0).isEmpty }]
         case "load": break
         case "reopen":
             file = try NotebookFile(url:path)
@@ -44,8 +52,11 @@ struct Trial {
             source = nil
         case "create","edit":
             if cmd.action == "edit" && current == nil { throw StudyError.stale }
-            current = try file.update {
-                try $0.save(title:cmd.title ?? "", body:cmd.text ?? "", editing:cmd.action == "edit" ? current : nil)
+            current = try file.update { book in
+                if cmd.action == "create", let raw = cmd.raw, let kind = cmd.kind.flatMap(ImportKind.init(rawValue:)) {
+                    return try book.imported(title:cmd.title ?? "",raw:raw,corrected:cmd.text ?? "",kind:kind)
+                }
+                return try book.save(title:cmd.title ?? "", body:cmd.text ?? "", editing:cmd.action == "edit" ? current : nil)
             }
             source = nil
         case "select":
@@ -55,6 +66,10 @@ struct Trial {
             let anchor = try lines[line].select(in:v.id,from:first,to:cmd.last ?? first)
             source = anchor
             response["focus"] = try fragments(anchor)
+            response["context"] = try encode(ContextRequest(anchor))
+            response["entries"] = dict.lexicon?.entries(anchor.selected).map {
+                ["word":$0.word,"sound":$0.phonetic,"lines":$0.glosses,"usage":$0.usage ?? ""] as [String:Any]
+            } ?? []
             response["options"] = try encode(file.book.candidates(anchor.selected,using:dict))
         case "save":
             guard let span = source, span.revision == current?.id else { throw StudyError.stale }
@@ -85,6 +100,7 @@ struct Trial {
         let v = current ?? book.latest.first
         if let v {
             response["revision"] = try encode(v)
+            response["versions"] = book.history(v.document).map { ["id":$0.id, "number":String($0.number)] }
             response["latest"] = v.id == book.history(v.document).first?.id
             response["lines"] = v.sentences.map { line -> [String:Any] in
                 let marks = book.marks.map(\.source).filter { $0.revision == v.id && $0.sentence == String(line.id) }

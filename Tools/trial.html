@@ -18,40 +18,96 @@ section{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:20p
 mark{padding:1px 2px;border-radius:4px;font-weight:bold}aside{position:sticky;top:18px}.full{display:block;text-align:left;width:100%;margin:10px 0}.word{font:bold 28px/1.4 Georgia,serif}
 #notice{color:#91420d;background:#fff1de;border-radius:12px;padding:12px;margin-bottom:18px}#notice:empty{display:none}
 @media(max-width:740px){section{display:block}main{padding:18px}aside{position:static}nav{gap:8px}article{padding:16px}}
+canvas,img{display:block;max-width:100%;max-height:42vh;object-fit:contain;margin:16px auto;border-radius:10px}
+details{margin:14px 0}summary{cursor:pointer;font-weight:600}.panel{background:#f4f7f3;border-radius:14px;padding:12px 15px;margin-top:14px}.panel:empty{display:none}
+aside{max-height:calc(100vh - 36px);overflow:auto}aside button.full{font-size:15px}button.suggest{outline:2px solid #299a7d}
+input[type=range]{width:68%;padding:0;accent-color:#11584c}#scan:empty{display:none}
+@media(max-width:740px){aside{max-height:none}}
 </style>
 <main>
 <header><strong>EchoMind</strong><nav><button data-a="read">阅读</button><button data-a="book">生词本</button><button data-a="quiz">复习</button></nav><button data-a="reopen">重载记录</button></header>
 <div id="notice" role="alert"></div>
 <section><div id="page"></div><aside id="side"></aside></section>
-<footer>Windows 临时试用 · 使用 iOS 项目同一份 Swift 核心和本地精简词表。输入留在本机，试用进程结束后清除。界面以 iPhone 模拟器截图为准。</footer>
+<footer>Windows 临时试用 · 与 iPhone 共用 Swift 学习核心和离线词库。图片使用 RapidOCR，AI 使用本机 Qwen，均无需付费。试用进程结束后临时记录清除，原图预览只保留在当前页面。iPhone 界面请看原生回放。</footer>
 </main>
 <script>
 const $=id=>document.getElementById(id), esc=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const fixture='We see the river bank. Planes take off now.'
 let db={},mode='read',busy=false,range=false,anchor=null,edit=false
+let draft=null,scan=null,turns=0
+const originals=new Map()
 const btn=(action,label,css='',index='')=>'<button class="'+css+'" data-a="'+action+'" data-i="'+esc(index)+'">'+esc(label)+'</button>'
 const card=html=>'<article>'+html+'</article>',row=html=>'<div class="row">'+html+'</div>'
 const quote=parts=>'<p class="eng">'+esc(parts[0])+'<mark>'+esc(parts[1])+'</mark>'+esc(parts[2])+'</p>'
 const heading=(title,tag)=>'<article class="banner"><small>'+esc(tag)+'</small><h1>'+esc(title)+'</h1></article>'
 const tip=()=>card('<h2>试一遍完整流程</h2><p>① 填入示例，保存后点 <b>bank</b>，确认“河岸”。</p><p>② 选短语，依次点 <b>take</b> 和 <b>off</b>，确认“起飞”。</p><p>③ 编辑正文，替换为新句并保存。点「重载记录」，去生词本回看 V1。</p><p>④ 进入复习，回答一道原句辨义题。</p>')
-async function send(action,data={}) {
+async function api(action,data={}) {
  const response=await fetch(location.pathname,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,revision:db.revision?.id,...data})})
  if(!response.ok)throw Error('试用进程已停止，请重新启动。')
  const next=await response.json()
  if(next.error)throw Error(next.error)
- db=next
+ return next
 }
+async function send(action,data={}) {db=await api(action,data)}
 function tabs(which){
- mode=which;range=false;anchor=null
+ mode=which;range=false;anchor=null;scan=null;draft=null
  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.a===which))
  $('side').innerHTML=''
 }
 function editor(revise=false){
  tabs('read');edit=revise
- $('page').innerHTML=card('<h1>'+(edit?'校对原文':'新建材料')+'</h1><label>标题<input id="title" placeholder="留空自动生成"></label><label>英文正文<textarea id="body" maxlength="20000" placeholder="粘贴一段英文，或填入示例"></textarea></label>'+
+ const input=edit?'':'<label>导入 TXT 或单张图片<input id="file" type="file" accept=".txt,image/png,image/jpeg,image/webp"></label><div id="scan"></div><p id="status" role="status"></p>'
+ $('page').innerHTML=card('<h1>'+(edit?'校对原文':'新建材料')+'</h1>'+input+'<label>标题<input id="title" placeholder="留空自动生成"></label><label>英文正文<textarea id="body" maxlength="20000" placeholder="粘贴一段英文，或填入示例"></textarea></label>'+
  row(btn('fill',edit?'试用改写':'填入示例')+(db.revision?btn('read','取消'):'')+btn('commit',edit?'保存为新版本':'保存并阅读','primary')))
  if(edit){$('title').value=db.revision.title;$('body').value=db.revision.body}
+ if(!edit)$('file').onchange=e=>run(()=>importFile(e.target.files[0]))
  $('side').innerHTML=tip()
+}
+function draw(){
+ const c=$('preview'),ctx=c.getContext('2d'),scale=Math.min(1,2400/Math.max(scan.width,scan.height))
+ const w=Math.round(scan.width*scale),h=Math.round(scan.height*scale),left=turns%2?h:w,top=turns%2?w:h
+ const trim=Number($('trim').value)/100
+ c.width=Math.max(1,Math.round(left*(1-2*trim)));c.height=Math.max(1,Math.round(top*(1-2*trim)))
+ ctx.fillStyle='white';ctx.fillRect(0,0,c.width,c.height);ctx.translate(c.width/2,c.height/2);ctx.rotate(turns*Math.PI/2)
+ ctx.drawImage(scan,-w/2,-h/2,w,h)
+ $('dims').textContent=c.width+' × '+c.height
+}
+async function importFile(file){
+ if(!file)return
+ if($('body').value||draft){$('file').value='';throw Error('请先保存草稿，或重新新建材料。')}
+ $('scan').innerHTML='';$('status').textContent=''
+ if(file.name.toLowerCase().endsWith('.txt')){
+  if(file.size>262144)throw Error('TXT 不应超过 256 KB。')
+  const raw=await new Promise((resolve,reject)=>{let r=new FileReader();r.onload=()=>resolve(r.result.split(',')[1]);r.onerror=reject;r.readAsDataURL(file)})
+  const data=await api('decode',{raw});finishImport('txt',data.text)
+ }else{
+  if(file.size>20*1024*1024)throw Error('图片不应超过 20 MB。')
+  scan=await createImageBitmap(file);turns=0
+  $('scan').innerHTML='<canvas id="preview"></canvas>'+row('<small id="dims"></small>'+btn('rotate','旋转 90°')+btn('recognize','本机识别','primary'))+row('裁去四周<input aria-label="裁切" id="trim" type="range" min="0" max="35" value="0">')
+  $('trim').oninput=draw;draw()
+ }
+}
+function finishImport(kind,raw){
+ if($('body').value)throw Error('草稿已变化，保留了你的输入。')
+ draft={kind,raw};$('body').value=raw;$('file').disabled=true
+ $('status').textContent='请校对。修改后保存会同时保留 V1 原稿。'
+ $('scan').innerHTML=''
+}
+function context(input,target){
+ const node=$(target)
+ node.innerHTML='正在用本机 Qwen 分析…'+btn('stop','停止显示')
+ const marker=node.firstChild
+ api('context',{input}).then(r=>{
+   if(!marker.isConnected)return
+   node.innerHTML='<small>'+esc(r.model)+' · AI 建议，需自行核对</small>'+(r.gloss?'<h2>'+esc(r.gloss)+'</h2>':'')+
+    (r.reason?'<p>'+esc(r.reason)+'</p>':'')+(r.translation?'<p>'+esc(r.translation)+'</p>':'')
+   if(r.status==='uncertain')node.insertAdjacentHTML('beforeend','语境不明确，请手动判断。')
+   if(input.mode==='sense'){
+     const index=db.options.findIndex(s=>s.id===r.choice)
+     if(index>=0)document.querySelectorAll('[data-a="save"]').forEach((el,i)=>el.classList.toggle('suggest',i===index))
+     if(r.gloss)node.insertAdjacentHTML('beforeend',btn('apply','填入释义后编辑','',r.gloss))
+   }
+ }).catch(e=>{if(marker.isConnected)node.textContent=e.message})
 }
 function read(){
  if(!db.revision)return editor()
@@ -60,8 +116,9 @@ function read(){
  $('page').innerHTML=heading(v.title,'V'+v.number+'  /  '+(db.latest?'当前版本':'历史版本'))+
  row(btn('new','新建材料')+(db.latest?btn('edit','编辑正文'):btn('latest','查看最新版'))+btn('range','选短语'))+
  '<p id="hint">点击单词确认含义，下划线表示已收藏。</p>'+
- db.lines.map((l,i)=>card('<small>'+String(i+1).padStart(2,'0')+'</small><div class="eng" id="line-'+i+'">'+(l.words.length?l.words.map((w,j)=>esc(w.before)+btn('word',w.word,'token'+(w.tagged?' tagged':''),i+','+j)+esc(w.after)).join(' '):esc(l.text))+'</div>')).join('')
- $('side').innerHTML=card('<h2>我的材料</h2>'+db.documents.map(d=>btn('open',d.title,'full',d.id)).join(''))+tip()
+ db.lines.map((l,i)=>card(row('<small>'+String(i+1).padStart(2,'0')+'</small>'+btn('translate','译句','',i))+'<div class="eng" id="line-'+i+'">'+(l.words.length?l.words.map((w,j)=>esc(w.before)+btn('word',w.word,'token'+(w.tagged?' tagged':''),i+','+j)+esc(w.after)).join(' '):esc(l.text))+'</div><div class="panel" id="translation-'+i+'"></div>')).join('')
+ const original=originals.get(v.document)
+ $('side').innerHTML=card('<h2>版本记录</h2>'+db.versions.map(x=>btn('open','V'+x.number,x.id===v.id?'active':'',x.id)).join(' ')+(original?'<details><summary>对照原图</summary><img alt="导入原图" src="'+esc(original)+'"></details>':''))+card('<h2>我的材料</h2>'+db.documents.map(d=>btn('open',d.title,'full',d.id)).join(''))+tip()
 }
 function book(){
  tabs('book')
@@ -74,13 +131,25 @@ function quiz(){
 }
 function options(review){
  const list=db.options.map((s,i)=>btn(review?'pick':'save',s.part+'  '+s.meaning,'full',i)).join('')
- return card('<h2>'+(review?'回忆本句含义':'点选一项确认收藏')+'</h2>'+quote(db.focus)+list+(review?(list?'':btn('reveal','揭晓含义','primary')):'<hr><label>自填释义<input maxlength="100" id="meaning" placeholder="没有合适的候选时填写"></label>'+btn('custom','保存个人释义','primary')))
+ const detail=review?'':db.entries.map(e=>'<div><b>'+esc(e.word)+'</b> '+(e.sound?'/'+esc(e.sound)+'/':'')+'</div>'+(e.usage?'<details><summary>用法参考</summary><small>Tatoeba CC0 · 未按义项匹配</small><p>'+esc(e.usage)+'</p></details>':'')).join('')+btn('ask','AI 语境')+'<div class="panel" id="suggestion"></div>'
+ return card('<h2>'+(review?'回忆本句含义':'点选一项确认收藏')+'</h2>'+quote(db.focus)+detail+list+(review?(list?'':btn('reveal','揭晓含义','primary')):'<hr><label>自填释义<input maxlength="100" id="meaning" placeholder="没有合适的候选时填写"></label>'+btn('custom','保存个人释义','primary')))
 }
 async function act(b){
  const a=b.dataset.a,k=b.dataset.i||'', [i,j]=k.split(',').map(Number)
  if(a==='new'||a==='edit')return editor(a==='edit')
  if(a==='fill'){$('title').value='出发去机场';$('body').value=edit?'The flight was delayed.':fixture;return}
- if(a==='commit'){await send(edit?'edit':'create',{title:$('title').value,text:$('body').value});return read()}
+ if(a==='commit'){await send(edit?'edit':'create',{title:$('title').value,text:$('body').value,...draft});if(draft?.kind==='image')originals.set(db.revision.document,URL.createObjectURL($('file').files[0]));return read()}
+ if(a==='rotate'){turns=(turns+1)%4;return draw()}
+ if(a==='recognize'){
+   $('status').textContent='本机识别中…';$('file').disabled=true
+   try{const r=await api('ocr',{raw:$('preview').toDataURL().split(',')[1]});finishImport('image',r.text)}
+   catch(e){$('file').disabled=false;$('status').textContent='';throw e}
+   return
+ }
+ if(a==='translate')return context({mode:'translate',sentence:db.lines[i].text},'translation-'+i)
+ if(a==='ask')return context(db.context,'suggestion')
+ if(a==='apply'){$('meaning').value=k;$('meaning').focus();return}
+ if(a==='stop'){b.parentNode.textContent='已停止显示，本次请求不会写入学习记录。';return}
  if(a==='reopen'){await send('reopen',{revision:null});read();$('notice').textContent='已从临时文件重新读取。';return}
  if(a==='read'||a==='latest'||a==='open'){await send('load',{revision:a==='open'?k:a==='latest'?db.documents.find(d=>d.document===db.revision.document)?.id:null});return read()}
  if(a==='book')return book()
