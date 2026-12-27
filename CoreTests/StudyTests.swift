@@ -222,6 +222,54 @@ final class StudyTests: XCTestCase {
         XCTAssertEqual(changed.today.count,2)
     }
 
+    func testSpellingHidesEveryMatchingWordWithoutChangingOriginal() throws {
+        let d = try small()
+        var b = Notebook()
+        let original = "📮 Address the address on the addressable envelope."
+        let v = try b.save(title:"Text",body:original)
+        let source = try v.sentences[0].select(in:v.id,from:2,to:2)
+        try b.confirm("address.place",at:source,using:d)
+        let card = try XCTUnwrap(b.practiceItems(.spelling,using:d,on:date).first)
+        let q = b.practice(card,kind:.spelling,using:d,on:date)
+        XCTAssertEqual(q.spellingPrompt,"📮 ______ the ______ on the addressable envelope.")
+        XCTAssertEqual(q.item.source?.snapshot,original)
+        XCTAssertTrue(v.resolves(source))
+        XCTAssertTrue(try b.finish(.spelling("  ADDRESS  "),lesson:q,on:date).success)
+        XCTAssertTrue(b.attempts.isEmpty)
+        XCTAssertNil(try b.begin(using:d,on:date).spellingPrompt)
+    }
+
+    func testSpellingMasksPhrasesAndApostrophes() throws {
+        let dictionary = try small()
+        for (text,lo,hi,expected) in [
+            ("We take  off when they TAKE OFF.",1,2,"We ______ when they ______."),
+            ("Don't say don’t again.",2,2,"______ say ______ again.")
+        ] {
+            var b = Notebook()
+            let v = try b.save(title:"",body:text)
+            let span = try v.sentences[0].select(in:v.id,from:lo,to:hi)
+            try b.define("自定含义",at:span,using:dictionary)
+            let item = try XCTUnwrap(b.practiceItems(.spelling,using:dictionary,on:date).first)
+            XCTAssertEqual(b.practice(item,kind:.spelling,using:dictionary,on:date).spellingPrompt,expected)
+        }
+    }
+
+    func testUnfinishedReviewAfterChangingTheSavedMeaning() throws {
+        var b = Notebook()
+        let d = try small()
+        let v = try b.save(title:"Memo",body:"We address the issue.")
+        let source = try v.sentences[0].select(in:v.id,from:1,to:1)
+        try b.confirm("address.place",at:source,using:d)
+        let old = try b.begin(using:d,on:date)
+        try b.confirm("address.solve",at:source,using:d)
+        XCTAssertThrowsError(try b.finish(.choice("address.place"),lesson:old,on:date))
+        XCTAssertFalse(b.agenda(using:d.catalog,on:date).resumed)
+        let current = try b.begin(using:d,on:date)
+        XCTAssertEqual(current.item.id,"address.solve")
+        XCTAssertTrue(try b.finish(.choice("address.solve"),lesson:current,on:date).success)
+        XCTAssertEqual(b.attempts.map(\.senseID),["address.solve"])
+    }
+
     func testDSTBoundaryAndOldNotebookMigration() throws {
         let d = try small()
         var b = try sample(d)

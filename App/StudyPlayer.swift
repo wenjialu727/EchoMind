@@ -153,13 +153,13 @@ struct StudyPlayer: View {
         VStack(alignment:.leading,spacing:16) {
             Text("写出对应的英文表达").font(.title2.bold())
             Text(sense.part + "  " + sense.meaning).font(.title3.bold()).cardSurface()
-            if let source = item.source, let range = source.resolve(revision:source.revision,sentence:source.sentence,text:source.snapshot) {
-                Text(source.snapshot.replacingCharacters(in:range,with:"______"))
-                    .font(.system(.title3,design:.serif)).lineSpacing(4)
+            if let prompt = lesson.spellingPrompt {
+                Text(prompt).font(.system(.title3,design:.serif)).lineSpacing(4)
+                    .accessibilityIdentifier("spell.prompt")
             }
             TextField("输入拼写",text:$spelling)
                 .textInputAutocapitalization(.never).autocorrectionDisabled().focused($typing)
-                .submitLabel(.done).onSubmit { if !spelling.isEmpty { answer(.spelling(spelling)) } }
+                .submitLabel(.done).onSubmit { if !Reading.normalize(spelling).isEmpty { answer(.spelling(spelling)) } }
                 .padding().background(Color(uiColor:.secondarySystemGroupedBackground),in:RoundedRectangle(cornerRadius:13))
                 .accessibilityIdentifier("spell.input")
             Button("提交拼写") { answer(.spelling(spelling)) }.buttonStyle(StudyButton())

@@ -108,6 +108,11 @@ final class MediaJourney: XCTestCase {
         XCTAssertEqual(XCTWaiter.wait(for:[playing],timeout:12),.completed)
         capture("66-source")
         tap("originAudio.play")
+        tap("originAudio.all")
+        XCTAssertFalse(app.staticTexts["originAudio.loop"].exists)
+        tap("originAudio.restore")
+        check("originAudio.loop",selectedRange)
+        print("PROBE LOOP switched to full track and restored the saved excerpt in place")
         print("PROBE MEDIA decoded audio, local recognition, correction, A-B selection, relaunch, review and source playback")
     }
 

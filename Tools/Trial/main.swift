@@ -20,6 +20,7 @@ struct Trial {
     var source: SourceAnchor?
     var question: Lesson?
     var exercises: [StudyItem] = []
+    var singleRetry = false
     var dayOffset = 0
 
     init() throws {
@@ -142,10 +143,17 @@ struct Trial {
             source = nil
         case "review":
             exercises = []
+            singleRetry = false
             question = try file.update { try $0.begin(using:dict,on:now) }
         case "practice":
             guard let kind = cmd.kind.flatMap(Drill.init(rawValue:)) else { throw PlanError.empty }
-            exercises = Array(file.book.practiceItems(kind,using:dict,on:now).prefix(30))
+            let items = file.book.practiceItems(kind,using:dict,on:now)
+            if let id = cmd.choice {
+                guard let target = items.first(where:{ $0.id == id }),
+                      file.book.historyBySense[id]?.weak == true else { throw PlanError.changed }
+                exercises = [target]
+            } else { exercises = Array(items.prefix(30)) }
+            singleRetry = cmd.choice != nil
             guard !exercises.isEmpty else { throw PlanError.empty }
             question = file.book.practice(exercises.removeFirst(),kind:kind,using:dict,on:now)
         case "practiceNext":
@@ -164,6 +172,12 @@ struct Trial {
             let result = try file.update { try $0.finish(answer,lesson:item,on:now) }
             question = nil
             response["result"] = try encode(result)
+            response["returnToPlan"] = singleRetry
+            if let origin = item.item.source, let saved = file.book.revision(origin.revision), saved.resolves(origin) {
+                response["reviewOrigin"] = ["title":saved.title,"number":saved.number,"document":saved.document,
+                                              "lines":saved.sentences.map(\.text),"line":origin.sentence,
+                                              "parts":try fragments(origin)] as [String:Any]
+            }
             response["correct"] = item.item.sense.meaning
             response["term"] = item.item.sense.term
             response["status"] = result.attempt?.title ?? (result.success ? "加练通过" : "再巩固一下")
@@ -173,6 +187,7 @@ struct Trial {
         }
         if ["review","reveal","practice","practiceNext"].contains(cmd.action), let q = question {
             response["lesson"] = try encode(q)
+            if let prompt = q.spellingPrompt { response["spellingPrompt"] = prompt }
             response["options"] = try encode(q.options)
             response["label"] = q.item.label
             response["example"] = q.example(in:dict) ?? ""

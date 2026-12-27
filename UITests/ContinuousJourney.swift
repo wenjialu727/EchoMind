@@ -135,12 +135,16 @@ final class ContinuousJourney: XCTestCase {
         body.typeText(draft)
         tap("editor.clear")
         XCTAssertFalse(app.buttons["editor.save"].isEnabled)
+        tap("editor.cancel")
+        let keep = app.alerts.buttons.matching(NSPredicate(format:"identifier == 'editor.keep' OR label == '继续编辑'")).firstMatch
+        XCTAssertTrue(keep.waitForExistence(timeout:12))
+        keep.tap()
         tap("editor.undo")
         XCTAssertEqual(body.value as? String,draft)
         capture("93-restored")
         tap("editor.save")
         check("reader.info","V1")
         XCTAssertTrue(app.buttons["token.0.4"].waitForExistence(timeout:15))
-        print("PROBE UNDO typing, clear, undo and save")
+        print("PROBE UNDO typing, clear, cancel discard, undo and save")
     }
 }

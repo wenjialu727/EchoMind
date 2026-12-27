@@ -54,7 +54,7 @@ def inspect(run, layout, revision, tour=None):
                    "testImportPhoto", "testImportText", "testProductionIndex", "testExtendedVocabularyIsBundled"]:
         require(re.search(marker + r".*passed", tests), f"{layout} missing {marker}")
     require("PROBE WHISPER " in tests and "PROBE MEDIA " in tests, "Missing recognition evidence")
-    require(all(tag in tests for tag in ("PROBE PATH","PROBE RELOAD","PROBE UNDO")), "Missing continuous journey")
+    require(all(tag in tests for tag in ("PROBE PATH","PROBE RELOAD","PROBE UNDO","PROBE LOOP")), "Missing continuous journey")
     require(re.search(r"\*\* TEST (?:EXECUTE )?SUCCEEDED \*\*", tests)
             and "No symbol named" not in tests, f"{layout} test failure")
     if layout == "regular":
@@ -126,7 +126,7 @@ section{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(208px,100%
 a{color:inherit;text-decoration:none;display:block;text-align:center;font-weight:600} a:hover{color:#06836d}
 img{width:100%;display:block;border-radius:18px;margin-bottom:12px;box-shadow:0 3px 12px #153e3410}
 summary{padding:18px 0;cursor:pointer}h2{border-top:1px solid #cddecf;padding-top:20px}
-</style><h1>EchoMind · 阶段 6 模拟器实测</h1><p>点击查看原图。自编音频、文字 PDF、PNG 与 TXT 使用正式文件读取路径，未自动操作系统选择器。语境服务是否返回结果请以各设备截图和日志为准。</p>"""
+</style><h1>EchoMind · 候选版模拟器实测</h1><p>点击查看原图。自编音频、文字 PDF、PNG 与 TXT 使用正式文件读取路径，未自动操作系统选择器。语境服务是否返回结果请以各设备截图和日志为准。</p>"""
     (run / "index.html").write_text(page + f"<code>{revision}</code>" + sections + "</html>", encoding="utf-8")
     print("Verified", revision, run / "index.html", run / "replay.html")
 

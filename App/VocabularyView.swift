@@ -46,6 +46,7 @@ struct VocabularyView: View {
                 }.padding(18)
             }.background(Ink.canvas)
                 .scrollDismissesKeyboard(.immediately)
+                .onDisappear { query = "" }
                 .onChange(of:cards.isEmpty) { _, empty in if empty { query = "" } }
                 .navigationTitle("生词本")
                 .problem($error)

@@ -64,7 +64,7 @@ async function browse(kind,query='',start=0){
 }
 function lessonView(){
  const q=db.lesson,sense=q.item.sense,spell=q.format==='spelling'
- const prompt=spell?'<p>'+esc(sense.part)+' '+esc(sense.meaning)+'</p>'+(db.focus?quote([db.focus[0],'____',db.focus[2]]):''):
+ const prompt=spell?'<p>'+esc(sense.part)+' '+esc(sense.meaning)+'</p>'+(db.spellingPrompt?'<p id="spellPrompt" class="eng">'+esc(db.spellingPrompt)+'</p>':''):
    '<h1 class="word">'+esc(sense.term)+'</h1>'+(db.sound?'<small>/'+esc(db.sound)+'/</small>':'')+
    (db.focus?quote(db.focus):'<p class="eng">'+esc(db.example)+'</p>')
  let controls=''
@@ -84,16 +84,21 @@ function lessonView(){
  if($('spell'))$('spell').onkeydown=e=>{if(e.key==='Enter')run(()=>act(document.querySelector('button[data-a=spell]')))}
 }
 async function grade(data){
- const drill=!!db.lesson.drill
+ const lesson=db.lesson
  await send('answer',data)
- const result=db.result
+ const result=db.result,drill=!!lesson.drill&&!db.returnToPlan,origin=db.reviewOrigin
+ const retry=result.attempt&&(!result.success||lesson.hinted)
+ const open=origin?'<details id="reviewOrigin"><summary>回看原文 · V'+origin.number+'</summary><h3>'+esc(origin.title)+'</h3>'+
+  origin.lines.map((line,i)=>i===Number(origin.line)?quote(origin.parts):'<p class="eng">'+esc(line)+'</p>').join('')+'</details>':''
  const name=db.status==='独立答对'?'答对了':db.status
  $('page').innerHTML=heading(name,drill?'自由加练':'今日学习')+card('<h1 class="word">'+esc(db.term)+'</h1><p>'+esc(db.correct)+'</p>'+
   (result.picked&&!result.success?'<p>你的答案 · '+esc(result.picked)+'</p>':'')+
-  '<p>'+(db.next?'下次复习 '+esc(db.next):'加练已记录，正式首答与日期不变。')+'</p>'+
+  '<p>'+(db.next?'下次复习 '+esc(db.next):'加练已记录，正式首答与日期不变。')+'</p>'+open+
+  (retry?btn('retry','再练一次','full',lesson.format==='spelling'?'spelling':'weak'):'')+
   row(btn('quiz','返回复习')+(drill?(db.again?btn('practiceNext','下一项','primary',db.again):''):(db.due?btn('begin','下一项','primary'):''))))
  $('side').innerHTML=card('<h2>今天的进度</h2><p>正式完成 '+db.agenda.today.length+' 项 · 加练 '+db.agenda.practiced+' 次</p>'+
    (db.agenda.weak?btn('practice','错词巩固','full','weak'):''))
+ if(origin)sourceMedia(origin.document,false)
 }
 async function studyAction(a,k){
  switch(a){
@@ -115,6 +120,7 @@ async function studyAction(a,k){
    await send('pause',{choice:k,remembered:a==='pauseTerm'})
    await browse($('category').value,$('search').value,Number($('page').dataset.offset));break
  case 'tomorrow':await send('tomorrow');dashboard();break
+ case 'retry':await send('practice',{kind:k,choice:db.result.attempt.senseID});lessonView();break
  case 'begin':case 'reveal':case 'practice':case 'practiceNext':
    await send(a==='begin'?'review':a,{kind:k});lessonView();break
  case 'rate':await grade({kind:k});break

@@ -140,6 +140,7 @@ elif [ "$phase" = test ]; then
   grep -q 'PROBE PATH' build/tests.log
   grep -q 'PROBE RELOAD' build/tests.log
   grep -q 'PROBE UNDO' build/tests.log
+  grep -q 'PROBE LOOP' build/tests.log
   grep -q 'testBundledReading.*passed' build/tests.log
   grep -q 'testFourMeaningsAndReturn.*passed' build/tests.log
   grep -q 'testLearningJourney.*passed' build/tests.log

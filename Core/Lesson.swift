@@ -55,6 +55,24 @@ public struct Lesson: Identifiable, Equatable, Codable, Sendable {
         return item.sense.part + "  ·  " + String(item.sense.meaning.prefix(1)) + "…"
     }
 
+    /// Hide every copy of the tested expression, not just the occurrence that
+    /// was bookmarked. Never mutate the stored quote or its UTF-16 offsets.
+    public var spellingPrompt: String? {
+        guard format == .spelling, let source = item.source,
+              source.resolve(revision:source.revision,sentence:source.sentence,text:source.snapshot) != nil,
+              Reading.normalize(source.selected) == Reading.normalize(item.sense.term) else { return nil }
+        let sentence = source.snapshot.precomposedStringWithCanonicalMapping
+        let parts = Reading.normalize(item.sense.term).split(separator:" ").map {
+            NSRegularExpression.escapedPattern(for:String($0)).replacingOccurrences(of:"'",with:"['’]")
+        }
+        guard !parts.isEmpty else { return nil }
+        let pattern = #"(?<![\p{Latin}\p{M}])"# + parts.joined(separator:#"\s+"#) + #"(?![\p{Latin}\p{M}])"#
+        guard let regex = try? NSRegularExpression(pattern:pattern,options:.caseInsensitive) else { return nil }
+        let masked = regex.stringByReplacingMatches(in:sentence,range:NSRange(sentence.startIndex...,in:sentence),
+                                                   withTemplate:"______")
+        return masked == sentence ? nil : masked
+    }
+
     public func example(in reading: Reading) -> String? {
         if let source = item.source { return source.snapshot }
         if let sample = reading.lines.first(where:{ $0.sense.id == item.id }) { return sample.anchor.snapshot }
@@ -181,7 +199,7 @@ extension Notebook {
             success = correct
         case (.spelling,.spelling(let spelling)):
             let normalized = Reading.normalize(spelling)
-            guard !normalized.isEmpty, normalized.count <= 200 else { throw StudyError.meaning }
+            guard !normalized.isEmpty, normalized.count <= max(200,sense.term.count) else { throw StudyError.meaning }
             typed = normalized
             picked = normalized
             success = normalized == Reading.normalize(sense.term)

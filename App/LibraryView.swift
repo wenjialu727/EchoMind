@@ -87,7 +87,7 @@ struct LibraryView: View {
             .navigationDestination(for: String.self) { id in DocumentView(document:id) }
             .sheet(isPresented:$languages) { LanguageSettings() }
             .sheet(isPresented:$creating, onDismiss: {
-                if let id = created { path.append(id); created = nil }
+                if let id = created { query = ""; path.append(id); created = nil }
             }) {
                 MaterialEditor(original:nil) { created = $0.document }
             }
@@ -147,7 +147,8 @@ struct MaterialEditor: View {
     @State private var working = false
     @State private var recognizing = false
     @State private var cleared: String?
-    @FocusState private var typing: Bool
+    private enum Field: Hashable { case title, body }
+    @FocusState private var focus: Field?
 
     init(original: Revision?, didSave: @escaping (Revision) -> Void) {
         self.original = original
@@ -157,6 +158,7 @@ struct MaterialEditor: View {
     }
 
     private var changed: Bool { draft != nil || text != (original?.body ?? "") || name != (original?.title ?? "") }
+    private var hasDraft: Bool { changed || cleared != nil }
 
     var body: some View {
         NavigationStack {
@@ -164,8 +166,9 @@ struct MaterialEditor: View {
                 if original == nil {
                     ImportBar(text:$text,draft:$draft,error:$error,loading:$working,recognizing:$recognizing)
                 }
-                if !typing || draft?.audio == nil {
+                if focus != .body || draft?.audio == nil {
                     TextField("标题（留空自动生成）",text:$name).font(.headline)
+                        .focused($focus,equals:.title)
                         .accessibilityIdentifier("editor.title").padding(14)
                         .background(Color(uiColor:.secondarySystemGroupedBackground),in:RoundedRectangle(cornerRadius:14))
                 }
@@ -187,7 +190,7 @@ struct MaterialEditor: View {
                     .disabled(recognizing)
                     .font(.system(.body,design:.serif)).lineSpacing(5)
                     .autocorrectionDisabled().textInputAutocapitalization(.never)
-                    .focused($typing).accessibilityIdentifier("editor.text")
+                    .focused($focus,equals:.body).accessibilityIdentifier("editor.text")
                     .padding(10).background(Color(uiColor:.secondarySystemGroupedBackground),in:RoundedRectangle(cornerRadius:15))
                 HStack {
                     Text(original == nil ? "仅保存在本机" : "保存为新版本，保留旧文和收藏")
@@ -197,10 +200,12 @@ struct MaterialEditor: View {
             }.padding().disabled(working)
                 .background(Ink.canvas)
                 .onChange(of:draft?.kind) { _, _ in cleared = nil }
+                .onChange(of:text) { _, value in if !value.isEmpty { cleared = nil } }
                 .navigationTitle(original == nil ? "新建材料" : "校对原文").navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement:.cancellationAction) {
-                        Button("取消") { if changed { discard = true } else { dismiss() } }.disabled(working)
+                        Button("取消") { if hasDraft { discard = true } else { dismiss() } }
+                            .disabled(working).accessibilityIdentifier("editor.cancel")
                     }
                     ToolbarItem(placement:.confirmationAction) {
                         Button("保存") { save() }.disabled(working || recognizing || !changed || text.isEmpty || text.count > 20_000)
@@ -208,13 +213,13 @@ struct MaterialEditor: View {
                     }
                     ToolbarItemGroup(placement:.keyboard) {
                         Spacer()
-                        Button("收起键盘") { typing = false }
+                        Button("收起键盘") { focus = nil }
                     }
                 }
-                .interactiveDismissDisabled(changed || working)
-                .confirmationDialog("放弃未保存的编辑？",isPresented:$discard,titleVisibility:.visible) {
+                .interactiveDismissDisabled(hasDraft || working)
+                .alert("放弃未保存的编辑？",isPresented:$discard) {
                     Button("放弃更改",role:.destructive) { dismiss() }
-                    Button("继续编辑",role:.cancel) {}
+                    Button("继续编辑",role:.cancel) {}.accessibilityIdentifier("editor.keep")
                 }
                 .problem($error)
         }

@@ -74,6 +74,17 @@ struct ListeningPanel: View {
     private func clock(_ time: Double) -> String {
         String(format:"%d:%02d",Int(time)/60,Int(time)%60)
     }
+    private func boundary(_ time: Double) -> String {
+        let ticks = Int((time * 10).rounded())
+        return String(format:"%d:%02d.%d",ticks / 600,(ticks / 10) % 60,ticks % 10)
+    }
+
+    private func restore(_ saved: ListeningRange) {
+        point = nil
+        engine.loop = saved
+        engine.seek(saved.start)
+        message = nil
+    }
     var body: some View {
         VStack(alignment:.leading,spacing:9) {
             HStack(spacing:11) {
@@ -104,19 +115,24 @@ struct ListeningPanel: View {
                 .accessibilityLabel("播放位置").accessibilityIdentifier(controlID+".slider")
             if let range = engine.loop {
                 HStack {
-                    Label("片段 \(clock(range.start)) – \(clock(range.end))",systemImage:"repeat")
+                    Label("片段 \(boundary(range.start)) – \(boundary(range.end))",systemImage:"repeat")
                         .accessibilityIdentifier(controlID+".loop")
                     Spacer()
                     Button("听全文") { engine.loop = nil; point = nil; message = nil; engine.seek(0) }
                         .accessibilityIdentifier(controlID+".all")
                 }.font(.footnote.bold())
+            } else if let saved = track.segment, point == nil {
+                Button { restore(saved) } label: {
+                    Label("回到片段 \(boundary(saved.start)) – \(boundary(saved.end))",systemImage:"repeat")
+                        .font(.footnote.bold()).frame(minHeight:36)
+                }.accessibilityIdentifier(controlID+".restore")
             }
             if expanded, let remember {
                 HStack {
                     Button("设起点") {
                         point = engine.position
                         engine.loop = nil
-                        message = "起点 \(clock(engine.position)) · 移动进度条再设终点"
+                        message = "起点 \(boundary(engine.position)) · 移动进度条再设终点"
                     }.accessibilityIdentifier(controlID+".a")
                     Button("设终点") {
                         do {
@@ -127,14 +143,20 @@ struct ListeningPanel: View {
                         } catch { message = error.localizedDescription }
                     }.disabled(point == nil).accessibilityIdentifier(controlID+".b")
                     Spacer(minLength:2)
-                    Button(engine.loop == nil ? "清除记录" : "记住片段") {
+                    Button(engine.loop != nil ? "记住片段" : (point != nil ? "取消选段" : "清除记录")) {
+                        if engine.loop == nil, point != nil {
+                            point = nil
+                            message = nil
+                            if let saved = track.segment { restore(saved) }
+                            return
+                        }
                         do {
                             try remember(engine.loop)
                             message = engine.loop == nil ? "已清除片段记录" : "已记住 · 回看原文时可重听"
                             expanded = false
                             point = nil
                         } catch { message = error.localizedDescription }
-                    }.disabled(engine.loop == nil && track.segment == nil)
+                    }.disabled(engine.loop == nil && track.segment == nil && point == nil)
                         .accessibilityIdentifier(controlID+".remember")
                 }.buttonStyle(.bordered).font(.footnote.bold())
             }
