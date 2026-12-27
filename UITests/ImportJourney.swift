@@ -93,8 +93,21 @@ final class ImportJourney: XCTestCase {
         old.tap()
         XCTAssertTrue(app.staticTexts["original.version"].waitForExistence(timeout:10))
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format:"label CONTAINS[c] 'noon'")).firstMatch.waitForExistence(timeout:10))
-        XCTAssertTrue(app.images["original.pixels"].waitForExistence(timeout:10))
+        let image = app.images["original.pixels"]
+        XCTAssertTrue(image.waitForExistence(timeout:10))
         capture("34-raw")
+        let rotate = app.buttons["original.rotate"]
+        for angle in [90,180,270,0] {
+            button("original.rotate")
+            let done = NSPredicate(format:"value == %@", "\(angle)°")
+            XCTAssertEqual(XCTWaiter.wait(for:[XCTNSPredicateExpectation(predicate:done,object:rotate)],timeout:6),.completed)
+            if angle == 90 {
+                XCTAssertGreaterThan(image.frame.width,image.frame.height)
+                capture("34b-upright")
+            }
+        }
+        XCTAssertTrue(app.staticTexts["original.version"].label.contains("V1"))
+        print("PROBE ORIENTATION full turn, original version still open")
     }
 
     private func ask(_ scene: String) {
@@ -122,6 +135,47 @@ final class ImportJourney: XCTestCase {
         capture(scene)
     }
 
+    private func verifyEditor(_ gloss: String) {
+        let field = app.descendants(matching:.any)["sense.custom"]
+        let save = app.buttons["sense.save"]
+        XCTAssertTrue(field.waitForExistence(timeout:8))
+        XCTAssertTrue((field.value as? String)?.lowercased().contains(gloss) == true)
+        XCTAssertTrue(field.isHittable && save.isHittable && save.isEnabled)
+        let editor = field.frame
+        let action = save.frame
+        XCTAssertGreaterThan(editor.height, 0)
+        XCTAssertLessThanOrEqual(editor.maxY,action.minY + 1)
+        let keyboard = app.keyboards.firstMatch
+        if keyboard.exists {
+            XCTAssertLessThanOrEqual(action.maxY,keyboard.frame.minY + 1)
+        }
+        print("PROBE EDITOR field=\(editor) save=\(action) keyboard=\(keyboard.exists)")
+    }
+
+    func testRecoverPersonalEdit() {
+        launch(Data("We sat on the river bank.".utf8),format:"txt")
+        XCTAssertTrue(app.descendants(matching:.any)["import.ready"].waitForExistence(timeout:15))
+        button("editor.save")
+        button("token.0.5")
+        button("sense.manual")
+        let field = app.descendants(matching:.any)["sense.custom"]
+        XCTAssertTrue(field.waitForExistence(timeout:8))
+        field.tap()
+        field.typeText("my draft")
+        let hide = app.buttons["收起键盘"]
+        if hide.exists && hide.isHittable { hide.tap() }
+        button("sense.bank.shore")
+        button("sense.cancel")
+        let keep = app.buttons.matching(NSPredicate(format:"identifier == 'sense.keep' OR label == '继续编辑'")).firstMatch
+        XCTAssertTrue(keep.waitForExistence(timeout:10))
+        keep.tap()
+        verifyEditor("my draft")
+        capture("59-recovered")
+        button("sense.save")
+        let saved = NSPredicate(format:"exists == true AND label CONTAINS[c] 'my draft'")
+        XCTAssertEqual(XCTWaiter.wait(for:[XCTNSPredicateExpectation(predicate:saved,object:app.staticTexts["reader.notice"])],timeout:10),.completed)
+    }
+
     func testTwoPersonalMeanings() {
         let input = "Her interest in physics grew. The loan earns interest monthly."
         launch(Data(input.utf8),format:"txt")
@@ -135,9 +189,7 @@ final class ImportJourney: XCTestCase {
             if !field.isHittable { app.swipeUp() }
             field.tap()
             field.typeText(gloss)
-            let preview = app.staticTexts["sense.preview"]
-            XCTAssertTrue(preview.waitForExistence(timeout:5))
-            XCTAssertTrue(preview.label.lowercased().contains(gloss))
+            verifyEditor(gloss)
             capture(id == "token.0.1" ? "56-personal-edit" : "57-personal-second")
             button("sense.save")
             let notice = app.staticTexts["reader.notice"]
@@ -168,6 +220,17 @@ final class ImportJourney: XCTestCase {
         button("token.0.7")
         ask("37-context")
         XCTAssertFalse(app.buttons["sense.save"].isEnabled)
+        if app.buttons["context.apply"].exists {
+            button("context.apply")
+            let field = app.descendants(matching:.any)["sense.custom"]
+            let chosen = app.staticTexts["sense.preview"]
+            XCTAssertTrue(chosen.exists || field.exists)
+            XCTAssertTrue(app.buttons["sense.save"].isEnabled)
+            capture("37b-accepted")
+            print("PROBE OFFER user applied a suggestion, approval still required")
+            button("sense.cancel")
+            button("token.0.7")
+        }
         button("sense.bank.shore")
         let preview = app.staticTexts["sense.preview"]
         XCTAssertTrue(preview.waitForExistence(timeout:5))

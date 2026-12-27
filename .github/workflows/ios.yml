@@ -12,6 +12,11 @@ on:
         type: choice
         options: [both, regular, compact]
         default: both
+      scope:
+        description: Full acceptance, or just the import and word picker UI after a layout fix
+        type: choice
+        options: [full, imports]
+        default: full
   push:
     branches: [main]
     paths: ["Core/**", "CoreTests/**", "App/**", "Resources/**", "AppTests/**", "UITests/**", "Tools/ios.sh", "Tools/narration.txt", "Tools/simulator_model.sh", "Tools/build_lexicon.py", "Tools/prepare_speech.py", "Tools/Usage.tsv", "Server/bridge.py", "project.yml", "Package.swift", ".github/workflows/ios.yml"]
@@ -19,7 +24,7 @@ permissions:
   contents: read
 jobs:
   simulator:
-    name: iPhone • ${{ matrix.layout }}
+    name: iPhone • ${{ matrix.layout }} • ${{ inputs.scope || 'full' }}
     concurrency:
       group: ios-${{ github.ref }}-${{ matrix.layout }}
       cancel-in-progress: true
@@ -31,6 +36,7 @@ jobs:
         layout: ${{ fromJSON(inputs.layout == 'compact' && '["compact"]' || inputs.layout == 'regular' && '["regular"]' || '["regular","compact"]') }}
     env:
       LAYOUT: ${{ matrix.layout }}
+      ECHO_TEST_SCOPE: ${{ inputs.scope || 'full' }}
     steps:
       - uses: actions/checkout@v5
         with:

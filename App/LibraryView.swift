@@ -175,7 +175,9 @@ struct MaterialEditor: View {
                     ImportBar(text:$text,draft:$draft,error:$error,loading:$working,recognizing:$recognizing)
                 }
                 if focus != .body || draft?.audio == nil {
-                    TextField("标题（留空自动生成）",text:$name).font(.headline)
+                    TextField("标题",text:$name,
+                              prompt:Text("标题（留空自动生成）").foregroundColor(Ink.secondaryText))
+                        .font(.headline)
                         .focused($focus,equals:.title)
                         .accessibilityIdentifier("editor.title").padding(14)
                         .background(Ink.surface,in:RoundedRectangle(cornerRadius:14))

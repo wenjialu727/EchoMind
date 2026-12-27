@@ -86,7 +86,7 @@ struct VocabularyView: View {
                     Divider()
                     Highlight(source:source)
                     HStack {
-                        Text(v.title).lineLimit(1)
+                        Text("材料 · \(v.title)").lineLimit(1)
                         Text("V\(v.number)").fixedSize()
                     }.font(.caption).foregroundStyle(Ink.secondaryText)
                     HStack {
@@ -109,6 +109,7 @@ struct OriginalView: View {
     let revision: Revision
     let focus: SourceAnchor?
     @State private var photo: CGImage?
+    @State private var quarterTurns = 0
     @State private var compare = true
     @State private var unavailable = false
     @Environment(\.dismiss) private var dismiss
@@ -126,8 +127,21 @@ struct OriginalView: View {
                         if revision.origin == .image {
                             DisclosureGroup("对照原图",isExpanded:$compare) {
                                 if let photo {
-                                    Image(photo,scale:1,label:Text("导入时的原图")).resizable().scaledToFit()
-                                        .frame(maxHeight:210).accessibilityIdentifier("original.pixels")
+                                    let directions: [Image.Orientation] = [.up, .right, .down, .left]
+                                    let aspect = CGFloat(photo.width) / CGFloat(photo.height)
+                                    VStack(spacing:8) {
+                                        Image(photo,scale:1,orientation:directions[quarterTurns],label:Text("导入时的原图"))
+                                            .resizable()
+                                            .aspectRatio(quarterTurns.isMultiple(of:2) ? aspect : 1 / aspect,contentMode:.fit)
+                                            .accessibilityIdentifier("original.pixels")
+                                            .frame(maxHeight:210)
+                                        Button { quarterTurns = (quarterTurns + 1) % directions.count } label: {
+                                            Label("旋转查看",systemImage:"rotate.right")
+                                                .font(.subheadline.bold()).frame(minHeight:44)
+                                        }
+                                        .accessibilityValue(Text(verbatim:"\(quarterTurns * 90)°"))
+                                        .accessibilityIdentifier("original.rotate")
+                                    }
                                 } else if unavailable {
                                     Text("原图不可用，识别文字已保留。").font(.caption)
                                 } else { ProgressView() }

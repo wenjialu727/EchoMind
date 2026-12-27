@@ -138,7 +138,10 @@ elif [ "$phase" = test ]; then
     trap stop_model EXIT
   fi
   run_tests() {
-    xcodebuild test-without-building "${args[@]}" -parallel-testing-enabled NO \
+    if [ "${ECHO_TEST_SCOPE:-full}" = imports ]; then
+      set -- -only-testing:EchoUITests/ImportJourney
+    fi
+    xcodebuild test-without-building "${args[@]}" "$@" -parallel-testing-enabled NO \
       -resultBundlePath "$out/Tests.xcresult" 2>&1 | tee "$out/tests.log"
   }
   # The simulator is freshly allocated. Its clipboard, fixtures and study data
@@ -179,17 +182,27 @@ elif [ "$phase" = test ]; then
     stop_capture
     [ "$status" -eq 0 ] || exit "$status"
   fi
+  if grep -q 'No symbol named' "$out/tests.log"; then exit 1; fi
+  if [ "${ECHO_TEST_SCOPE:-full}" = imports ]; then
+    for test_name in testImportPhoto testImportText testTwoPersonalMeanings testRecoverPersonalEdit; do
+      grep -q "$test_name.*passed" "$out/tests.log" || { echo "No passing result for $test_name" >&2; exit 1; }
+    done
+    for marker in ORIENTATION EDITOR; do
+      grep -q "PROBE $marker" "$out/tests.log" || { echo "Missing PROBE $marker" >&2; exit 1; }
+    done
+    echo "Focused import and word picker UI only"
+    exit 0
+  fi
   for test_name in testExampleRound testLargerTextAndUndo testBundledReading testFourMeaningsAndReturn \
     testLearningJourney testImportPhoto testImportText testDailyStudy testListenAndReturn testLecturePages \
     testBlankPDFPreservesEditor testInvalidAudioAndSilence testHalfSecondBoundaryUsesTimestampPrecision \
-    testGiveUpAndContinue testTwoPersonalMeanings testSpellingPreviewAndRevealFollowThePendingSenseOnly \
+    testGiveUpAndContinue testTwoPersonalMeanings testRecoverPersonalEdit testSpellingPreviewAndRevealFollowThePendingSenseOnly \
     testPracticePagesRespectCurrentPoolAndFormalHistory testSnapshotConflictFailsBeforeReplacingReadableBytes; do
     grep -q "$test_name.*passed" "$out/tests.log" || { echo "No passing result for $test_name" >&2; exit 1; }
   done
   for marker in PATH RELOAD UNDO LOOP WHISPER MEDIA; do
     grep -q "PROBE $marker" "$out/tests.log" || { echo "Missing PROBE $marker" >&2; exit 1; }
   done
-  if grep -q 'No symbol named' "$out/tests.log"; then exit 1; fi
 elif [ "$phase" = release ]; then
   if [ "$LAYOUT" != regular ]; then exit 0; fi
   xcodebuild build "${args[@]}" -configuration Release ONLY_ACTIVE_ARCH=YES | tee build/release.log | grep -E 'warning:|error:|SUCCEEDED|FAILED'

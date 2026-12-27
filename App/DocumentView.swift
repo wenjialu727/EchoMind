@@ -240,23 +240,15 @@ struct MeaningPicker: View {
                             editMeaning(gloss)
                         }
                     }.id(source)
-                    HStack {
-                        Text(options.isEmpty ? "填写本句义" : "选择词义").font(.headline)
-                        Spacer()
-                        if !manual && !options.isEmpty {
-                            Button("只记本句义") {
-                                editMeaning(personal)
-                            }.frame(minHeight:44).accessibilityIdentifier("sense.manual")
-                        }
-                    }
-                    if manual || options.isEmpty {
-                        TextField("只写原句中用到的意思", text:$personal, axis:.vertical)
-                            .lineLimit(1...4).focused($typing).cardSurface()
-                            .accessibilityIdentifier("sense.custom")
-                            .onAppear { if manual { typing = true } }
-                        if proposedMeaning.count > 100 {
-                            Text("请再删去 \(proposedMeaning.count - 100) 个字。")
-                                .font(.footnote).foregroundStyle(.red)
+                    if !options.isEmpty {
+                        HStack {
+                            Text("选择词义").font(.headline)
+                            Spacer()
+                            if !manual {
+                                Button("只记本句义") {
+                                    editMeaning(personal)
+                                }.frame(minHeight:44).accessibilityIdentifier("sense.manual")
+                            }
                         }
                     }
                     ForEach(options) { sense in
@@ -278,6 +270,7 @@ struct MeaningPicker: View {
                                         .allowsHitTesting(false)
                                 }
                             }.accessibilityIdentifier("sense." + sense.id)
+                            .accessibilityAddTraits(!manual && selected == sense.id ? .isSelected : [])
                     }
                     WordDetails(term:source.selected,senses:options,editGloss:editMeaning)
                     Text("来自精编词条、ECDICT 和你的收藏。可从详情填入后编辑。")
@@ -291,7 +284,28 @@ struct MeaningPicker: View {
             .safeAreaInset(edge:.bottom) {
                 let meaning = proposedMeaning
                 VStack(alignment:.leading,spacing:6) {
-                    if !meaning.isEmpty {
+                    if manual || options.isEmpty {
+                        // Keep the caret and the action in one keyboard-safe region.
+                        // The editable text itself is the preview, even on short screens.
+                        TextField("本句义",text:$personal,
+                                  prompt:Text("只写原句中用到的意思").foregroundColor(Ink.secondaryText),
+                                  axis:.vertical)
+                            .lineLimit(1...3).focused($typing)
+                            .padding(.horizontal,12).padding(.vertical,9).frame(minHeight:44)
+                            .background(Ink.surface,in:RoundedRectangle(cornerRadius:12))
+                            .overlay {
+                                RoundedRectangle(cornerRadius:12)
+                                    .stroke(typing ? Color.accentColor : Ink.secondaryText.opacity(0.6))
+                                    .allowsHitTesting(false)
+                            }
+                            .accessibilityIdentifier("sense.custom")
+                            .onAppear { if manual { typing = true } }
+                        if meaning.count > 100 {
+                            Text("请再删去 \(meaning.count - 100) 个字。")
+                                .font(.footnote).foregroundStyle(Ink.attention)
+                                .accessibilityIdentifier("sense.limit")
+                        }
+                    } else if !meaning.isEmpty {
                         Text("将保存 · \(meaning)").font(.subheadline).lineLimit(2)
                             .accessibilityIdentifier("sense.preview")
                     }
@@ -323,6 +337,7 @@ struct MeaningPicker: View {
             .confirmationDialog("放弃刚刚填写的本句义？",isPresented:$discard,titleVisibility:.visible) {
                 Button("放弃填写",role:.destructive) { dismiss() }
                 Button("继续编辑",role:.cancel) { manual = true; typing = true }
+                    .accessibilityIdentifier("sense.keep")
             }
             .onAppear { if selected == nil && !manual { selected = existing?.sense.id } }
             .confirmationDialog("移除此处收藏？其他出处会保留。", isPresented:$removing, titleVisibility:.visible) {
