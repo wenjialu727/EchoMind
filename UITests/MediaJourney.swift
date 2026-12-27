@@ -49,12 +49,22 @@ final class MediaJourney: XCTestCase {
         tap("audio.play")
         capture("61-paused")
         tap("audio.transcribe")
-        check("audio.ready","校对",timeout:165)
+        let ready = app.staticTexts["audio.ready"]
+        let alert = app.alerts.firstMatch
+        let result = XCTNSPredicateExpectation(predicate:NSPredicate { _,_ in
+            ready.exists || alert.exists
+        },object:app)
+        XCTAssertEqual(XCTWaiter.wait(for:[result],timeout:165),.completed)
+        if alert.exists {
+            XCTFail(alert.staticTexts.allElementsBoundByIndex.map(\.label).joined(separator:" "))
+            return
+        }
+        XCTAssertTrue(ready.label.contains("校对"))
         let text = app.textViews["editor.text"]
         let transcript = try XCTUnwrap(text.value as? String)
         print("PROBE WHISPER " + transcript)
         XCTAssertTrue(transcript.lowercased().contains("bank"))
-        XCTAssertTrue(transcript.lowercased().contains("plane") || transcript.lowercased().contains("airport"))
+        XCTAssertTrue(transcript.lowercased().contains("plane") || transcript.lowercased().contains("take off"))
         capture("62-whisper")
         // The learner keeps a shorter excerpt. No reference text is supplied to the model.
         tap("editor.clear")

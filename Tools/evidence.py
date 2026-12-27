@@ -100,7 +100,7 @@ def main(run):
         require({"EchoMind.app/EchoMind", "EchoMind.app/Starter.json","EchoMind.app/Learning.json"}.issubset(app.namelist())
                 and app.testzip() is None, "Invalid simulator archive")
         require("EchoMind.app/Frameworks/whisper.framework/whisper" in app.namelist(), "Missing recognizer")
-        require("EchoMind.app/Listening.aiff" not in app.namelist(), "Debug fixture in Release")
+        require(not any(n.endswith((".aiff",".m4a")) for n in app.namelist()), "Debug fixture in Release")
         for name in ("ggml-tiny.en-q5_1.bin","Whisper-LICENSE.txt","WhisperCpp-LICENSE.txt","Learning.json", "Starter.json","Exam.json","English.elex","ECDICT-LICENSE.txt"):
             require(app.read("EchoMind.app/" + name) == (ROOT / "Resources" / name).read_bytes(), "Resource mismatch")
     tour = {"commit":revision[:7], "titles":[v.split("　",1)[1] for v in STEPS.values()]}

@@ -6,7 +6,7 @@ on:
         description: Optional standard macOS image for both layouts
         type: choice
         options: [macos-15, macos-26, macos-15-intel]
-        default: macos-15
+        default: macos-26
   push:
     branches: [main]
     paths: ["Core/**", "CoreTests/**", "App/**", "Resources/**", "AppTests/**", "UITests/**", "Tools/ios.sh", "Tools/narration.txt", "Tools/simulator_model.sh", "Tools/build_lexicon.py", "Tools/prepare_speech.py", "Tools/Usage.tsv", "Server/bridge.py", "project.yml", "Package.swift", ".github/workflows/ios.yml"]
@@ -18,7 +18,7 @@ jobs:
     concurrency:
       group: ios-${{ github.ref }}-${{ matrix.layout }}
       cancel-in-progress: true
-    runs-on: ${{ inputs.host || 'macos-15' }}
+    runs-on: ${{ inputs.host || 'macos-26' }}
     timeout-minutes: 50
     strategy:
       fail-fast: false

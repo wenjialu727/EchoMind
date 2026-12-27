@@ -1,5 +1,6 @@
 import Foundation
 import AVFoundation
+import AudioToolbox
 import EchoCore
 import whisper
 
@@ -59,34 +60,44 @@ actor SpeechEngine {
         return checked
     }
 
+    /// Pull one finite stream of mono PCM. ExtAudioFile applies the codec, downmix
+    /// and sample rate conversion together. A final short block is valid audio.
     static func samples(_ url: URL) throws -> [Float] {
-        guard let file = try? AVAudioFile(forReading:url) else { throw MediaError.audio }
-        let input = file.processingFormat
-        guard (8_000...96_000).contains(input.sampleRate), (1...2).contains(input.channelCount),
-              file.length > 0, Double(file.length) / input.sampleRate <= AudioTrack.limit + 0.2,
-              let output = AVAudioFormat(commonFormat:.pcmFormatFloat32,sampleRate:16_000,channels:1,interleaved:false),
-              let converter = AVAudioConverter(from:input,to:output),
-              let source = AVAudioPCMBuffer(pcmFormat:input,frameCapacity:8192),
-              let buffer = AVAudioPCMBuffer(pcmFormat:output,frameCapacity:16_384)
+        var source: ExtAudioFileRef?
+        guard ExtAudioFileOpenURL(url as CFURL, &source) == noErr, let file = source
         else { throw MediaError.audio }
+        defer { ExtAudioFileDispose(file) }
+
+        var input = AudioStreamBasicDescription()
+        var size = UInt32(MemoryLayout<AudioStreamBasicDescription>.size)
+        guard ExtAudioFileGetProperty(file,kExtAudioFileProperty_FileDataFormat,&size,&input) == noErr,
+              (8_000...96_000).contains(input.mSampleRate), (1...2).contains(input.mChannelsPerFrame)
+        else { throw MediaError.audio }
+
+        var target = AudioStreamBasicDescription(
+            mSampleRate:16_000, mFormatID:kAudioFormatLinearPCM,
+            mFormatFlags:kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked,
+            mBytesPerPacket:4, mFramesPerPacket:1, mBytesPerFrame:4,
+            mChannelsPerFrame:1, mBitsPerChannel:32, mReserved:0)
+        guard ExtAudioFileSetProperty(file,kExtAudioFileProperty_ClientDataFormat,
+                                      UInt32(MemoryLayout<AudioStreamBasicDescription>.size),&target) == noErr
+        else { throw MediaError.audio }
+
         var mono = [Float]()
+        var block = [Float](repeating:0,count:8192)
         while true {
             try Task.checkCancellation()
-            var failure: NSError?
-            let status = converter.convert(to:buffer,error:&failure) { packets, flag in
-                do {
-                    try file.read(into:source,frameCount:min(packets,source.frameCapacity))
-                    if source.frameLength > 0 { flag.pointee = .haveData; return source }
-                } catch { flag.pointee = .noDataNow; return nil }
-                flag.pointee = .endOfStream
-                return nil
+            var count = UInt32(block.count)
+            let status = block.withUnsafeMutableBytes { storage -> OSStatus in
+                let samples = AudioBuffer(mNumberChannels:1, mDataByteSize:UInt32(storage.count),
+                                          mData:storage.baseAddress)
+                var list = AudioBufferList(mNumberBuffers:1,mBuffers:samples)
+                return ExtAudioFileRead(file,&count,&list)
             }
-            guard status != .error, status != .inputRanDry, failure == nil,
-                  let samples = buffer.floatChannelData?[0] else { throw MediaError.audio }
-            mono.append(contentsOf:UnsafeBufferPointer(start:samples,count:Int(buffer.frameLength)))
-            if mono.count > 16_000 * 181 { throw MediaError.duration }
-            if status == .endOfStream { break }
-            if buffer.frameLength == 0 { throw MediaError.audio }
+            guard status == noErr, Int(count) <= block.count else { throw MediaError.audio }
+            if count == 0 { break }
+            guard mono.count + Int(count) <= 16_000 * 181 else { throw MediaError.duration }
+            mono.append(contentsOf:block.prefix(Int(count)))
         }
         guard mono.count >= 15_000 else { throw MediaError.duration }
         let loud = mono.lazy.filter { abs($0) > 0.008 }.prefix(400)

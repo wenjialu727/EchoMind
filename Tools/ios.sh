@@ -53,8 +53,14 @@ args=(-project EchoMind.xcodeproj -scheme EchoMind -destination "platform=iOS Si
 if [ "$phase" = compile ]; then
   xcodebuild build-for-testing "${args[@]}" | tee build/compile.log | grep -E 'warning:|error:|SUCCEEDED|FAILED'
   # Synthetic speech for the debug UI journey only. No transcript is passed to the recognizer.
-  say -r 142 -o build/DD/Build/Products/Debug-iphonesimulator/EchoMind.app/Listening.aiff \
+  say -r 142 -o build/Listening.aiff \
     "We walked along the river bank before breakfast. I went to the bank to exchange some money. Our plane will take off at noon."
+  app=build/DD/Build/Products/Debug-iphonesimulator/EchoMind.app
+  if [ "$LAYOUT" = regular ]; then
+    afconvert -f m4af -d aac build/Listening.aiff "$app/Listening.m4a"
+  else
+    cp build/Listening.aiff "$app/Listening.aiff"
+  fi
 elif [ "$phase" = test ]; then
   xcrun simctl bootstatus "$udid" -b
   appearance=light

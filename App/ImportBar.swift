@@ -231,7 +231,9 @@ struct ImportBar: View {
     }
     #if DEBUG
     private func testFile(_ sample: String) {
-        if sample == "aud:", let url = Bundle.main.url(forResource:"Listening",withExtension:"aiff") {
+        if sample == "aud:", let url = Bundle.main.url(forResource:"Listening",withExtension:"m4a")
+            ?? Bundle.main.url(forResource:"Listening",withExtension:"aiff") {
+            print("PROBE ASSET",url.pathExtension)
             read(url)
             return
         }
