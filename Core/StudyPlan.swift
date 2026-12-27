@@ -90,6 +90,9 @@ public struct StudyPlan: Codable, Equatable, Sendable {
 public struct StudyState: Codable, Equatable, Sendable {
     public internal(set) var plan: StudyPlan?
     public internal(set) var pending: Lesson?
+    // A plan edit may replace the question. Help already used today still counts.
+    var helpDay: Date?
+    var assisted: Set<String>?
     public internal(set) var paused = Set<String>()
     public internal(set) var exercises: [Exercise] = []
     public init() {}
@@ -182,6 +185,8 @@ public struct Agenda: Sendable {
     public let corrected: Int
     public let covered: Int
     public let total: Int
+    public let canRecap: Bool
+    public let canSpell: Bool
     public let resumed: Bool
     public var queue: [StudyItem] { due + fresh }
     public var learned: Int { today.filter(\.isNew).count }
@@ -279,6 +284,9 @@ extension Notebook {
             let x = previous[a.id], y = previous[b.id]
             if x?.next != y?.next { return (x?.next ?? .distantFuture) < (y?.next ?? .distantFuture) }
             if x?.weak != y?.weak { return x?.weak == true }
+            if (x?.detail?.rating == .unsure) != (y?.detail?.rating == .unsure) {
+                return x?.detail?.rating != .unsure
+            }
             return a.source != nil && b.source == nil
         }
         weak.sort { (previous[$0.id]?.date ?? .distantPast) > (previous[$1.id]?.date ?? .distantPast) }
@@ -290,7 +298,7 @@ extension Notebook {
         var resumed = false
         if let pending = study?.pending, calendar.isDate(pending.date,inSameDayAs:date),
            active[pending.item.id] == pending.item {
-            if pending.item.fresh && remaining > 0 {
+            if pending.item.fresh && remaining > 0 && waiting.isEmpty {
                 fresh.removeAll { $0.id == pending.item.id }
                 fresh.insert(pending.item,at:0)
                 fresh = Array(fresh.prefix(remaining))
@@ -301,6 +309,9 @@ extension Notebook {
             }
         }
         return Agenda(due:waiting,fresh:fresh,today:today,weak:weak,practiced:exercises.count,
-                      corrected:corrected,covered:covered,total:words.count,resumed:resumed)
+                      corrected:corrected,covered:covered,total:words.count,
+                      canRecap:today.contains { active[$0.senseID] != nil },
+                      canSpell:active.values.contains { $0.source != nil || previous[$0.id] != nil },
+                      resumed:resumed)
     }
 }

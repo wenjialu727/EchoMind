@@ -43,6 +43,8 @@ public struct Lesson: Identifiable, Equatable, Codable, Sendable {
         else { hinted = true }
     }
 
+    mutating func restoreHelp() { hinted = true }
+
     public var hint: String {
         if format == .spelling {
             let parts: [Substring] = item.sense.term.split(separator:" ")
@@ -115,8 +117,12 @@ extension Notebook {
         let daily = agenda(using:reading.catalog,on:date,calendar:calendar)
         if daily.resumed, let saved = study?.pending { return saved }
         guard let head = daily.queue.first else { throw PlanError.empty }
-        let lesson = Lesson(item:head,using:reading,date:date,drill:nil,spell:plan?.spelling == true)
+        var lesson = Lesson(item:head,using:reading,date:date,drill:nil,spell:plan?.spelling == true)
         if study == nil { study = StudyState() }
+        if let helped = study?.helpDay, calendar.isDate(helped,inSameDayAs:date),
+           study?.assisted?.contains(head.id) == true {
+            lesson.restoreHelp()
+        }
         study?.pending = lesson
         return lesson
     }
@@ -126,7 +132,16 @@ extension Notebook {
               lesson.drill != nil || study?.pending == lesson else { throw PlanError.changed }
         var changed = lesson
         changed.showHelp()
-        if lesson.drill == nil { study?.pending = changed }
+        if lesson.drill == nil {
+            if changed.hinted {
+                if study?.helpDay.map({ calendar.isDate($0,inSameDayAs:date) }) != true {
+                    study?.helpDay = date
+                    study?.assisted = []
+                }
+                study?.assisted?.insert(lesson.item.id)
+            }
+            study?.pending = changed
+        }
         return changed
     }
 

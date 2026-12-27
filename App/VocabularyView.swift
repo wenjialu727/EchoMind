@@ -6,6 +6,7 @@ struct VocabularyView: View {
     @State private var showOriginal: ChosenSpan?
     @State private var correcting: ChosenSpan?
     @State private var query = ""
+    @State private var error: String?
 
     var body: some View {
         let cards = session.book.cards
@@ -30,6 +31,7 @@ struct VocabularyView: View {
                 }.padding(18)
             }.background(Color(uiColor:.systemGroupedBackground))
                 .navigationTitle("生词本")
+                .problem($error)
                 .sheet(item:$correcting) { choice in
                     MeaningPicker(source:choice.source) { _ in }
                 }
@@ -42,12 +44,22 @@ struct VocabularyView: View {
     }
 
     private func entry(_ card: Card) -> some View {
-        VStack(alignment:.leading,spacing:12) {
+        let paused = session.book.study?.paused.contains(card.id) == true
+        return VStack(alignment:.leading,spacing:12) {
             HStack(alignment:.firstTextBaseline) {
                 Text(card.sense.term).font(.system(.title2,design:.serif,weight:.bold))
                 Spacer()
                 Text("\(card.sources.count) 处").font(.caption.bold()).foregroundStyle(.secondary)
+                Button {
+                    do { try session.change { $0.pause(card.id,paused:!paused) } }
+                    catch { self.error = error.localizedDescription }
+                } label: {
+                    Image(systemName:paused ? "play.circle.fill" : "pause.circle")
+                        .font(.title3).frame(width:42,height:42)
+                }.accessibilityLabel(paused ? "恢复此义项" : "暂停此义项")
+                    .accessibilityIdentifier("pause." + card.id)
             }
+            if paused { Text("已暂停复习 · 点播放按钮恢复").font(.caption).foregroundStyle(.secondary) }
             DictionaryNote(term:card.sense.term)
             Text(card.sense.part + "  " + card.sense.meaning).font(.headline).foregroundStyle(.tint)
             WordDetails(term:card.sense.term,senses:session.dictionary.lookup(card.sense.term))

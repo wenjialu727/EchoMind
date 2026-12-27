@@ -186,6 +186,42 @@ final class StudyTests: XCTestCase {
         XCTAssertTrue(result.attempt?.independent == true)
     }
 
+    func testHintIsNotErasedByPlanChangesOrPause() throws {
+        let d = try small()
+        var b = try sample(d)
+        b.pause("take-off",paused:true)
+        let first = try b.begin(using:d,on:date,calendar:calendar)
+        XCTAssertEqual(first.format,.choice)
+        _ = try b.help(first,on:date,calendar:calendar)
+        b.pause(first.item.id,paused:true)
+        b.pause(first.item.id,paused:false)
+        try b.configure(StudyPlan(mode:.personal,spelling:true),using:d.catalog)
+        try b.configure(nil,using:d.catalog)
+        let next = try b.begin(using:d,on:date,calendar:calendar)
+        XCTAssertTrue(next.hinted)
+        let answer = try b.finish(.choice(next.item.id),lesson:next,on:date,calendar:calendar)
+        XCTAssertEqual(answer.attempt?.title,"提示后答对")
+        XCTAssertFalse(try b.begin(using:d,on:day(1),calendar:calendar).hinted)
+    }
+
+    func testUnknownBeforeUnsureAndPracticeRequiresAnActiveItem() throws {
+        let d = try small()
+        var b = Notebook()
+        try b.configure(StudyPlan(mode:.exam,limit:2,preferred:0),using:d.catalog)
+        XCTAssertFalse(b.agenda(using:d.catalog,on:date,calendar:calendar).canSpell)
+        let unsure = try rate(&b,d,.unsure)
+        let missed = try rate(&b,d,.unknown)
+        let agenda = b.agenda(using:d.catalog,on:day(1),calendar:calendar)
+        XCTAssertEqual(agenda.due.map(\.id),[missed.senseID,unsure.senseID])
+        XCTAssertTrue(agenda.canSpell)
+        XCTAssertFalse(agenda.canRecap)
+        try b.configure(StudyPlan(mode:.exam,book:.advanced),using:d.catalog)
+        let changed = b.agenda(using:d.catalog,on:date,calendar:calendar)
+        XCTAssertFalse(changed.canRecap)
+        XCTAssertFalse(changed.canSpell)
+        XCTAssertEqual(changed.today.count,2)
+    }
+
     func testDSTBoundaryAndOldNotebookMigration() throws {
         let d = try small()
         var b = try sample(d)

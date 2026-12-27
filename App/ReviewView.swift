@@ -52,7 +52,7 @@ struct ReviewView: View {
                             }.cardSurface()
                         }.buttonStyle(.plain).accessibilityIdentifier("plan.create")
                     }
-                    if !agenda.weak.isEmpty || !agenda.today.isEmpty || !book.cards.isEmpty {
+                    if agenda.canSpell {
                         practice(agenda)
                     }
                     if !agenda.today.isEmpty { records(agenda) }
@@ -117,10 +117,10 @@ struct ReviewView: View {
             }
             HStack(spacing:8) {
                 drillButton(.weak,"arrow.clockwise",enabled:!agenda.weak.isEmpty)
-                drillButton(.today,"rectangle.stack",enabled:!agenda.today.isEmpty)
+                drillButton(.today,"rectangle.stack",enabled:agenda.canRecap)
                 drillButton(.spelling,"keyboard",enabled:true)
             }
-            Text("加练不改首答和下次日期。今天已订正 \(agenda.corrected) 项。")
+            Text("仅练当前学习范围，每轮最多 30 项。今天已订正 \(agenda.corrected) 项，首答和日期不变。")
                 .font(.caption).foregroundStyle(.secondary)
         }
     }
@@ -137,7 +137,7 @@ struct ReviewView: View {
 
     private func records(_ agenda: Agenda) -> some View {
         let answered = agenda.today
-        return VStack(alignment:.leading,spacing:12) {
+        return LazyVStack(alignment:.leading,spacing:12) {
             Text("今天的记录").font(.title3.bold())
             Text("独立答对 \(answered.filter(\.independent).count) · 提示后答对 \(answered.filter { $0.success && $0.detail?.hinted == true }.count) · 待巩固 \(answered.filter(\.weak).count)")
                 .font(.footnote).foregroundStyle(.secondary)
@@ -162,7 +162,7 @@ struct ReviewView: View {
     }
 
     private func weaknesses(_ agenda: Agenda) -> some View {
-        VStack(alignment:.leading,spacing:10) {
+        LazyVStack(alignment:.leading,spacing:10) {
             Text("待巩固 · \(agenda.weak.count)").font(.title3.bold())
             ForEach(agenda.weak) { item in
                 HStack {
