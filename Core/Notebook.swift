@@ -15,7 +15,8 @@ public struct Card: Identifiable, Equatable, Sendable {
 public struct Attempt: Identifiable, Codable, Equatable, Sendable {
     public let id: String
     public let senseID: String
-    public let source: SourceAnchor
+    public let source: SourceAnchor?
+    public let detail: StudyDetail?
     public let date: Date
     public let next: Date
     public let streak: Int
@@ -39,7 +40,8 @@ public struct Notebook: Codable, Equatable, Sendable {
     private var schema = 1
     public private(set) var versions: [Revision] = []
     public private(set) var marks: [Mark] = []
-    public private(set) var attempts: [Attempt] = []
+    public internal(set) var attempts: [Attempt] = []
+    public internal(set) var study: StudyState?
 
     public init() {}
 
@@ -153,9 +155,7 @@ public struct Notebook: Codable, Equatable, Sendable {
               let source = card.sources.first else { throw StudyError.recorded }
         let options = dictionary.lookup(card.sense.term)
         // Dictionary glosses may overlap. Only use authored, distinct distractors in quizzes.
-        let qualified = options.allSatisfy { !$0.id.hasPrefix("dict.") }
-            && options.contains(where: { $0.id == id }) && options.count > 1
-            && Set(options.map(\.meaning)).count == options.count
+        let qualified = Question.canChoose(options,target:id)
         return Question(mark: Mark(source: source, sense: card.sense), choices: qualified ? options.shuffled() : [])
     }
 
@@ -178,15 +178,8 @@ public struct Notebook: Codable, Equatable, Sendable {
             success = known
             choice = nil
         }
-        let previous = attempts.last { $0.senseID == question.id }?.streak ?? 0
-        let level = success ? min(previous + 1, 5) : 0
-        let days = [1,1,3,7,14,30][level]
-        guard let next = calendar.date(byAdding: .day, value: days, to: calendar.startOfDay(for: date))
-        else { throw StudyError.stale }
-        let row = Attempt(id: UUID().uuidString, senseID: question.id, source: question.mark.source,
-                          date: date, next: next, streak: level, success: success, choice: choice)
-        attempts.append(row)
-        return row
+        return try record(senseID:question.id,source:question.mark.source,success:success,
+                          choice:choice,detail:nil,date:date,calendar:calendar)
     }
 
     func validate() throws {
@@ -206,9 +199,12 @@ public struct Notebook: Codable, Equatable, Sendable {
             senses[mark.sense.id] = mark.sense
         }
         for row in attempts {
-            guard revision(row.source.revision) != nil, row.next > row.date, (0...5).contains(row.streak)
+            guard row.source.map({ revision($0.revision) != nil }) ?? (row.detail != nil),
+                  row.detail.map({ $0.sense.id == row.senseID }) ?? true,
+                  row.next > row.date, (0...5).contains(row.streak)
             else { throw StudyError.damaged }
         }
+        guard study?.plan?.valid != false, Set(attempts.map(\.id)).count == attempts.count else { throw StudyError.damaged }
     }
 }
 

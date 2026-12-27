@@ -90,6 +90,7 @@ public struct Reading: Sendable {
     public let terms: [String]
     private let index: [String: [Sense]]
     public let lexicon: Lexicon?
+    public private(set) var catalog = ExamCatalog()
 
     public static func normalize(_ term: String) -> String {
         term.precomposedStringWithCanonicalMapping
@@ -114,7 +115,7 @@ public struct Reading: Sendable {
         return result.filter { seen.insert($0.meaning).inserted }
     }
 
-    public init(data: Data, supplement: Data? = nil, lexicon: Lexicon? = nil) throws {
+    public init(data: Data, supplement: Data? = nil, lexicon: Lexicon? = nil, exam: Data? = nil) throws {
         self.lexicon = lexicon
         let input = try JSONDecoder().decode(Input.self, from: data)
         let extra = try supplement.map { try JSONDecoder().decode([Sense].self, from: $0) } ?? []
@@ -153,5 +154,6 @@ public struct Reading: Sendable {
         lines = values
         terms = keys
         index = dictionary
+        if let exam { catalog = try ExamCatalog(data:exam,reading:self) }
     }
 }

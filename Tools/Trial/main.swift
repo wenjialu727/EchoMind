@@ -19,7 +19,8 @@ struct Trial {
     init() throws {
         dictionary = try Reading(data: Data(contentsOf:URL(fileURLWithPath:"Resources/Starter.json")),
                                  supplement:Data(contentsOf:URL(fileURLWithPath:"Resources/Learning.json")),
-                                 lexicon:Lexicon(url:URL(fileURLWithPath:"Resources/English.elex")))
+                                 lexicon:Lexicon(url:URL(fileURLWithPath:"Resources/English.elex")),
+                                 exam:Data(contentsOf:URL(fileURLWithPath:"Resources/Exam.json")))
         file = try NotebookFile(url:path)
     }
 

@@ -63,7 +63,8 @@ final class StudySession: ObservableObject {
                                                 appropriateFor: nil, create: true)
         let bytes = try resource("Starter")
         let dictionary = Bundle.main.url(forResource:"English",withExtension:"elex").flatMap { try? Lexicon(url:$0) }
-        return try (Reading(data: bytes), Reading(data: bytes, supplement: resource("Learning"),lexicon:dictionary),
+        let exam: Data? = dictionary == nil ? nil : (try? resource("Exam"))
+        return try (Reading(data: bytes), Reading(data: bytes, supplement: resource("Learning"),lexicon:dictionary,exam:exam),
                     NotebookFile(url: base.appendingPathComponent(fileName)))
     }
 }

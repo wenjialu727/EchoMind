@@ -16,7 +16,7 @@ DEMO = "We see the river bank. Planes take off now."
 def engine():
     cmd = ["docker", "run", "-i", "--rm", "--pull=never", "--network", "none",
            "--tmpfs", "/tmp:exec", "-e", "HOME=/tmp", "-w", "/work"]
-    for name in ("Core", "Resources/Learning.json", "Resources/Starter.json", "Resources/English.elex", "Tools/Trial"):
+    for name in ("Core", "Resources/Learning.json", "Resources/Starter.json", "Resources/English.elex", "Resources/Exam.json", "Tools/Trial"):
         cmd += ["--mount", f"type=bind,src={ROOT / name},dst=/work/{name},readonly"]
     cmd += ["swift:6.1.2-noble", "bash", "-ec",
             "swiftc Core/*.swift Tools/Trial/main.swift -o /tmp/trial; exec /tmp/trial"]
@@ -183,7 +183,7 @@ def serve(child, resources):
 
 
 if __name__ == "__main__":
-    if not (ROOT / "Resources" / "English.elex").exists():
+    if not all((ROOT / "Resources" / name).exists() for name in ["English.elex","Exam.json"]):
         subprocess.run([sys.executable, str(TOOLS / "build_lexicon.py")], check=True)
     process = engine()
     try:

@@ -3,6 +3,7 @@ import argparse
 import csv
 import hashlib
 import io
+import json
 from pathlib import Path
 import re
 import struct
@@ -43,6 +44,7 @@ def build(source, coverage):
     if not valid(source):
         raise SystemExit("ECDICT checksum mismatch")
     rows = {}
+    ranks = {}
     aliases = {}
     with source.open(encoding="utf-8-sig", newline="") as stream:
         for word, ipa, _, cn, _, stars, ox, tags, bnc, freq, forms, *_ in csv.reader(stream):
@@ -66,6 +68,7 @@ def build(source, coverage):
                     if form and form != key and WORD.fullmatch(form):
                         aliases.setdefault(form, key)
             rows[key] = [ipa.strip(), "\n".join(glosses[:12]), lemma, tags.strip()]
+            ranks[key] = min([int(v) for v in (bnc, freq) if v.isdigit() and int(v)>0] or [999999])
     for key, lemma in aliases.items():
         if key not in rows:
             rows[key] = ["", "", lemma, ""]
@@ -85,6 +88,27 @@ def build(source, coverage):
                     key = " ".join(words[i:i+n])
                     if key in rows and key not in usage:
                         usage[key] = ("#" + number + " " + text)
+    # Curated headwords, not an official syllabus. Never infer the level from a translation.
+    first = "address issue charge campus lecture lead opportunity academic career evidence hypothesis innovation incentive allocate consensus initiate mechanism".split()
+    def order(key):
+        return (first.index(key) if key in first else len(first), ranks[key], key)
+    groups = {"basic": [], "extensionWords": []}
+    for key, (_, chinese, lemma, labels) in rows.items():
+        tags = labels.split()
+        if lemma or not chinese or not re.fullmatch(r"[a-z]+(?:-[a-z]+)*", key):
+            continue
+        if not CJK.search(chinese.splitlines()[0]) or chinese.startswith("["):
+            continue
+        if "cet4" in tags:
+            groups["basic"].append(key)
+        elif "cet6" in tags:
+            groups["extensionWords"].append(key)
+    for name, words in groups.items():
+        words.sort(key=order)
+        if len(words) < 1000:
+            raise ValueError("Unexpectedly small " + name)
+        print(name, len(words), words[:8])
+    OUT.with_name("Exam.json").write_bytes(json.dumps(groups,separators=(",",":")).encode())
     buf = io.BytesIO()
     offsets = []
     for word, fields in sorted(rows.items()):

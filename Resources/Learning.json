@@ -41,5 +41,17 @@
   {"id":"ai.generative","term":"generative ai","part":"n.","meaning":"生成式人工智能","clue":"The class discussed how generative AI creates text."},
   {"id":"take-into-account.consider","term":"take into account","part":"v.","meaning":"考虑到，把……纳入考虑","clue":"We need to take into account the cost of repairs."},
   {"id":"play-role.affect","term":"play a role in","part":"v.","meaning":"在……中发挥作用","clue":"Regular breaks play a role in reducing fatigue."},
-  {"id":"as-a-result.therefore","term":"as a result","part":"adv.","meaning":"因此，结果","clue":"The road was flooded. As a result, we took the train."}
+  {"id":"as-a-result.therefore","term":"as a result","part":"adv.","meaning":"因此，结果","clue":"The road was flooded. As a result, we took the train."},
+  {"id":"campus.grounds","term":"campus","part":"n.","meaning":"校园","clue":"A narrow canal runs through our campus."},
+  {"id":"lecture.talk","term":"lecture","part":"n.","meaning":"讲座，讲课","clue":"We stayed after the lecture to ask a question."},
+  {"id":"opportunity.chance","term":"opportunity","part":"n.","meaning":"机会","clue":"The exchange program gave me an opportunity to travel."},
+  {"id":"academic.study","term":"academic","part":"adj.","meaning":"学术的","clue":"The library offers a course on academic writing."},
+  {"id":"evidence.proof","term":"evidence","part":"n.","meaning":"证据，依据","clue":"We need stronger evidence to support this claim."},
+  {"id":"hypothesis.idea","term":"hypothesis","part":"n.","meaning":"假设，假说","clue":"We designed a second experiment to test the hypothesis."},
+  {"id":"innovation.change","term":"innovation","part":"n.","meaning":"创新，革新","clue":"Shared workshops encourage innovation on campus."},
+  {"id":"incentive.motive","term":"incentive","part":"n.","meaning":"激励，动因","clue":"Lower fares give commuters an incentive to take the train."},
+  {"id":"allocate.assign","term":"allocate","part":"v.","meaning":"分配，拨给","clue":"We should allocate more time to the final experiment."},
+  {"id":"consensus.agreement","term":"consensus","part":"n.","meaning":"共识","clue":"The group reached a consensus after a short debate."},
+  {"id":"initiate.start","term":"initiate","part":"v.","meaning":"发起，开始","clue":"The students plan to initiate a recycling project."},
+  {"id":"mechanism.process","term":"mechanism","part":"n.","meaning":"机制，运作方式","clue":"The report explains the mechanism behind this change."}
 ]
