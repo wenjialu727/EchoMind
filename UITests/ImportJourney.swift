@@ -93,8 +93,8 @@ final class ImportJourney: XCTestCase {
         old.tap()
         XCTAssertTrue(app.staticTexts["original.version"].waitForExistence(timeout:10))
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format:"label CONTAINS[c] 'noon'")).firstMatch.waitForExistence(timeout:10))
-        let image = app.images["original.pixels"]
-        XCTAssertTrue(image.waitForExistence(timeout:10))
+        let originalImage = app.images["original.pixels"]
+        XCTAssertTrue(originalImage.waitForExistence(timeout:10))
         capture("34-raw")
         let rotate = app.buttons["original.rotate"]
         for angle in [90,180,270,0] {
@@ -102,7 +102,7 @@ final class ImportJourney: XCTestCase {
             let done = NSPredicate(format:"value == %@", "\(angle)°")
             XCTAssertEqual(XCTWaiter.wait(for:[XCTNSPredicateExpectation(predicate:done,object:rotate)],timeout:6),.completed)
             if angle == 90 {
-                XCTAssertGreaterThan(image.frame.width,image.frame.height)
+                XCTAssertGreaterThan(originalImage.frame.width,originalImage.frame.height)
                 capture("34b-upright")
             }
         }
@@ -130,6 +130,7 @@ final class ImportJourney: XCTestCase {
             print("PROBE CONTEXT \(scene) uncertain, no automatic suggestion")
         } else {
             XCTAssertTrue(offline.exists)
+            if scene == "39-translation" { XCTAssertFalse(offline.label.contains("手选释义")) }
             print("PROBE CONTEXT \(scene) offline \(offline.label)")
         }
         capture(scene)

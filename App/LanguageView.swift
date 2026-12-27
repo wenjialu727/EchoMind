@@ -214,7 +214,11 @@ struct ContextPanel: View {
                 reply = result
             } catch {
                 guard !Task.isCancelled, requestID == token else { return }
-                failure = error.localizedDescription
+                if input.term == nil, (error as? ContextFailure) == .unavailable {
+                    failure = "暂时连不上语言服务。请检查服务地址，或关闭后继续阅读。"
+                } else {
+                    failure = error.localizedDescription
+                }
             }
             requestID = nil
         }
