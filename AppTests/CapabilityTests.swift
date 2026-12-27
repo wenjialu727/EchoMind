@@ -1,5 +1,6 @@
 import XCTest
 import Vision
+import CoreML
 import UIKit
 import AVFoundation
 import EchoCore
@@ -41,7 +42,14 @@ final class CapabilityTests: XCTestCase {
         request.recognitionLanguages = ["en-US"]
         request.usesLanguageCorrection = false
         #if targetEnvironment(simulator)
-        request.usesCPUOnly = true
+        for (stage, devices) in try request.supportedComputeStageDevices {
+            for device in devices {
+                if case .cpu = device {
+                    request.setComputeDevice(device,for:stage)
+                    break
+                }
+            }
+        }
         #endif
         do {
             try VNImageRequestHandler(cgImage:pixels,options:[:]).perform([request])

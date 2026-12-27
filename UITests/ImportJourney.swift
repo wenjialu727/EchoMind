@@ -84,11 +84,12 @@ final class ImportJourney: XCTestCase {
         app.launch()
         button("home.recent")
         button("reader.versions")
-        let old = app.buttons.matching(NSPredicate(format:"label BEGINSWITH 'V1'")).firstMatch
+        let old = app.buttons.matching(NSPredicate(format:"identifier == 'reader.open.1' OR label BEGINSWITH 'V1'")).firstMatch
         XCTAssertTrue(old.waitForExistence(timeout:12))
         old.tap()
         XCTAssertTrue(app.staticTexts["original.version"].waitForExistence(timeout:10))
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format:"label CONTAINS[c] 'noon'")).firstMatch.exists)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format:"label CONTAINS[c] 'noon'")).firstMatch.waitForExistence(timeout:10))
+        XCTAssertTrue(app.images["original.pixels"].waitForExistence(timeout:10))
         capture("34-raw")
     }
 
@@ -97,12 +98,17 @@ final class ImportJourney: XCTestCase {
         let reply = app.staticTexts["context.translation"]
         let offline = app.staticTexts["context.failed"]
         let result = app.staticTexts.matching(NSPredicate(format:"identifier == 'context.translation' OR identifier == 'context.failed'"))
-        XCTAssertTrue(result.firstMatch.waitForExistence(timeout:58))
+        XCTAssertTrue(result.firstMatch.waitForExistence(timeout:128))
         if reply.exists {
             print("PROBE CONTEXT \(scene) translation=\(reply.label)")
+            if scene == "37-context" {
+                let proposal = app.buttons["context.apply"]
+                XCTAssertTrue(proposal.exists)
+                print("PROBE CONTEXT sense suggestion=\(proposal.label)")
+            }
         } else {
             XCTAssertTrue(offline.exists)
-            print("PROBE CONTEXT \(scene) offline")
+            print("PROBE CONTEXT \(scene) offline \(offline.label)")
         }
         capture(scene)
     }

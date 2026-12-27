@@ -165,7 +165,7 @@ class Local:
                 {"role": "user", "content": '{"sentence":"Look at the 【bat】.","candidates":{"1":"蝙蝠","2":"球棒"}}'},
                 {"role": "assistant", "content": '{"choice":-1,"gloss":"","reason":"句中没有说明是动物还是运动器材。","translation":""}'},
                 messages[-1]]
-        reply = post(http.client.HTTPConnection("127.0.0.1", self.port, timeout=42), "/api/chat",
+        reply = post(http.client.HTTPConnection("127.0.0.1", self.port, timeout=110), "/api/chat",
                      {"model": self.name, "messages": messages, "stream": False, "format": "json",
                       "options": {"temperature": 0, "num_predict": 240, "num_ctx": 2048}})
         return reply["message"]["content"]

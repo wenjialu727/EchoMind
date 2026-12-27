@@ -35,5 +35,11 @@
   {"id":"language.system","term":"language","part":"n.","meaning":"语言","clue":"English is a useful language."},
   {"id":"learn.study","term":"learn","part":"v.","meaning":"学习，学会","clue":"We learn by doing."},
   {"id":"lead.guide","term":"lead","part":"v.","meaning":"引导，带领","clue":"Let me lead the way."},
-  {"id":"lead.metal","term":"lead","part":"n.","meaning":"铅","clue":"Lead is a heavy metal."}
+  {"id":"lead.metal","term":"lead","part":"n.","meaning":"铅","clue":"Lead is a heavy metal."},
+  {"id":"day.finally","term":"at the end of the day","part":"adv.","meaning":"归根结底","clue":"At the end of the day, trust matters more than speed."},
+  {"id":"day.evening","term":"at the end of the day","part":"adv.","meaning":"一天结束时","clue":"We locked the workshop at the end of the day."},
+  {"id":"ai.generative","term":"generative ai","part":"n.","meaning":"生成式人工智能","clue":"The class discussed how generative AI creates text."},
+  {"id":"take-into-account.consider","term":"take into account","part":"v.","meaning":"考虑到，把……纳入考虑","clue":"We need to take into account the cost of repairs."},
+  {"id":"play-role.affect","term":"play a role in","part":"v.","meaning":"在……中发挥作用","clue":"Regular breaks play a role in reducing fatigue."},
+  {"id":"as-a-result.therefore","term":"as a result","part":"adv.","meaning":"因此，结果","clue":"The road was flooded. As a result, we took the train."}
 ]

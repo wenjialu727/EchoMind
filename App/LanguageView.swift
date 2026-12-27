@@ -111,7 +111,7 @@ struct WordDetails: View {
 struct ContextPanel: View {
     let input: ContextRequest
     let options: [Sense]
-    let apply: (ContextReply) -> Void
+    let apply: (String?,String) -> Void
     @AppStorage("context.origin") private var address = ContextClient.local
     @State private var reply: ContextReply?
     @State private var failure: String?
@@ -155,8 +155,11 @@ struct ContextPanel: View {
                     if let gloss = reply.gloss {
                         let matching = options.first { $0.id == reply.choice }
                         Button(matching == nil ? "填入「\(gloss)」后编辑" : "选中「\(matching?.meaning ?? "")」") {
-                            apply(reply)
+                            apply(matching?.id,gloss)
                         }.font(.subheadline.bold()).accessibilityIdentifier("context.apply")
+                        if let matching, matching.meaning != gloss {
+                            Button("只填入本句义「\(gloss)」") { apply(nil,gloss) }.font(.subheadline)
+                        }
                     }
                 }.cardSurface()
             } else if let failure {
@@ -192,7 +195,7 @@ struct TranslationSheet: View {
             ScrollView {
                 VStack(alignment:.leading,spacing:18) {
                     Text(sentence.text).font(.system(.title2,design:.serif)).lineSpacing(5)
-                    ContextPanel(input:ContextRequest(sentence:sentence.text),options:[]) { _ in }
+                    ContextPanel(input:ContextRequest(sentence:sentence.text),options:[]) { _,_ in }
                 }.padding(20)
             }.background(Color(uiColor:.systemGroupedBackground))
                 .navigationTitle("句子翻译").navigationBarTitleDisplayMode(.inline)

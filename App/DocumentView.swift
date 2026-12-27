@@ -24,17 +24,18 @@ struct DocumentView: View {
             if let current = history.first {
                 content(current, history:history).id(current.id)
                     .toolbar {
-                        ToolbarItem(placement:.principal) {
+                        ToolbarItemGroup(placement:.topBarTrailing) {
                             Menu {
                                 ForEach(history) { v in
                                     Button("V\(v.number) · \(v.title)") { previous = v }
+                                        .accessibilityIdentifier("reader.open.\(v.number)")
                                 }
                             } label: {
-                                Label("版本 \(current.number)", systemImage:"clock.arrow.circlepath")
-                                    .font(.subheadline.weight(.medium))
+                                HStack(spacing:4) {
+                                    Image(systemName:"clock.arrow.circlepath")
+                                    Text("版本")
+                                }.font(.subheadline.weight(.medium)).frame(minWidth:64,minHeight:44)
                             }.accessibilityIdentifier("reader.versions")
-                        }
-                        ToolbarItem(placement:.topBarTrailing) {
                             Button("编辑") { editing = current }.accessibilityIdentifier("reader.edit")
                         }
                     }
@@ -203,11 +204,11 @@ struct MeaningPicker: View {
                         DictionaryNote(term:source.selected)
                     }
                     Highlight(source:source)
-                    ContextPanel(input:ContextRequest(source),options:options) { reply in
-                        if let id = reply.choice {
+                    ContextPanel(input:ContextRequest(source),options:options) { id, gloss in
+                        if let id {
                             selected = id; manual = false; typing = false
                         } else {
-                            personal = reply.gloss ?? ""; manual = true; typing = true
+                            personal = gloss; manual = true; typing = true
                         }
                     }.id(source)
                     Text(options.isEmpty ? "离线词典暂未收录" : "选出在这句话里的含义")

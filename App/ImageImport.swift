@@ -2,6 +2,7 @@ import SwiftUI
 import EchoCore
 import ImageIO
 import Vision
+import CoreML
 import PhotosUI
 import UniformTypeIdentifiers
 
@@ -50,7 +51,14 @@ struct Scan: Identifiable, Sendable {
         request.recognitionLanguages = ["en-US"]
         request.usesLanguageCorrection = false
         #if targetEnvironment(simulator)
-        request.usesCPUOnly = true
+        for (stage, devices) in try request.supportedComputeStageDevices {
+            for device in devices {
+                if case .cpu = device {
+                    request.setComputeDevice(device,for:stage)
+                    break
+                }
+            }
+        }
         #endif
         try VNImageRequestHandler(cgImage:image,options:[:]).perform([request])
         let text = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator:"\n")

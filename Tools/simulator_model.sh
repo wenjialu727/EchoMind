@@ -23,3 +23,7 @@ echo $! > build/bridge.pid
 sleep 1
 curl -fsS --max-time 48 -H "Content-Type: application/json" -d '{"mode":"translate","sentence":"The sun is rising."}' http://127.0.0.1:8765/v1/context
 echo " PROBE LOCAL MODEL READY"
+# Cache the local model's instruction prefix with an unrelated, self-authored example.
+curl -fsS --max-time 115 -H "Content-Type: application/json" \
+  -d '{"mode":"sense","sentence":"We must address the problem.","term":"address","start":8}' \
+  http://127.0.0.1:8765/v1/context >/dev/null || echo 'Local inference warm-up not completed'

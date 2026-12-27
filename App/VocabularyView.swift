@@ -75,6 +75,7 @@ struct OriginalView: View {
     let revision: Revision
     let focus: SourceAnchor?
     @State private var photo: CGImage?
+    @State private var compare = true
     @State private var unavailable = false
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var session: StudySession
@@ -88,13 +89,14 @@ struct OriginalView: View {
                     VStack(alignment:.leading,spacing:20) {
                         Text(revision.title).font(.title2.bold())
                         if revision.origin == .image {
-                            DisclosureGroup("对照原图") {
+                            DisclosureGroup("对照原图",isExpanded:$compare) {
                                 if let photo {
-                                    Image(decorative:photo,scale:1).resizable().scaledToFit()
+                                    Image(photo,scale:1,label:Text("导入时的原图")).resizable().scaledToFit()
+                                        .frame(maxHeight:210).accessibilityIdentifier("original.pixels")
                                 } else if unavailable {
                                     Text("原图不可用，识别文字已保留。").font(.caption)
                                 } else { ProgressView() }
-                            }.accessibilityIdentifier("original.photo")
+                            }
                         }
                         ForEach(revision.sentences) { line in
                             VStack(alignment:.leading,spacing:7) {

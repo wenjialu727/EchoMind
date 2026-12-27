@@ -79,6 +79,8 @@ final class ImportContextTests: XCTestCase {
         }
         XCTAssertTrue(dict.lookup("qzxvplorn").isEmpty)
         XCTAssertEqual(dict.lookup("bank").count,2)
+        XCTAssertEqual(dict.lookup("at the end of the day").count,2)
+        XCTAssertEqual(dict.lookup("generative AI").first?.meaning,"生成式人工智能")
         XCTAssertEqual(dict.lookup("took off").first?.meaning,"起飞")
         XCTAssertEqual(dict.lookup("lantern").first?.id,"dict.1.lantern.lantern.0")
         XCTAssertTrue(dict.lookup("running").contains { $0.meaning == "经营，管理" })

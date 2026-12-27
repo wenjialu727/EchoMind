@@ -86,7 +86,9 @@ public enum ContextClient {
         guard request.sentence.utf16.count <= 500, (request.term?.utf16.count ?? 0) <= 72 else {
             throw ContextFailure.tooLong
         }
-        var outgoing = URLRequest(url:try endpoint(address),cachePolicy:.reloadIgnoringLocalCacheData,timeoutInterval:45)
+        let url = try endpoint(address)
+        let onHost = ["127.0.0.1","localhost"].contains(url.host ?? "")
+        var outgoing = URLRequest(url:url,cachePolicy:.reloadIgnoringLocalCacheData,timeoutInterval:onHost ? 115 : 45)
         outgoing.httpMethod = "POST"
         outgoing.httpBody = try JSONEncoder().encode(request)
         outgoing.setValue("application/json",forHTTPHeaderField:"Content-Type")
@@ -94,7 +96,7 @@ public enum ContextClient {
         config.httpCookieStorage = nil
         config.urlCache = nil
         config.urlCredentialStorage = nil
-        config.timeoutIntervalForResource = 48
+        config.timeoutIntervalForResource = onHost ? 118 : 48
         let session = URLSession(configuration:config,delegate:NoRedirect(),delegateQueue:nil)
         defer { session.invalidateAndCancel() }
         do {
