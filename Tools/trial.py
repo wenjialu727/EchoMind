@@ -114,7 +114,9 @@ def check(child):
     assert exchange("answer",kind="known")["due"] == 0
     tomorrow = exchange("tomorrow")["agenda"]
     assert tomorrow["fresh"] == 2 and tomorrow["due"] == 2
-    assert exchange("review")["lesson"]["format"] == "recall"
+    recall = exchange("review")["lesson"]
+    assert recall["format"] == "recall" and recall["item"]["sense"]["term"] == "address"
+    assert not recall["revealed"] and not recall["hinted"]
     print("PASS: book search, resume after reveal, self-rating, practice isolation and next-day due before new.")
     # Exercise the complete interval ladders against the real persistence and next-day clock.
     from datetime import date
@@ -124,14 +126,32 @@ def check(child):
     ]:
         review_only = dict(plan, book=group, limit=0, preferred=0, spelling=True, pace=pace)
         state = exchange("configure", plan=review_only)
-        for gap in gaps:
+        if group == "basic":
+            # The recall prompt already showed "address". Switching to spelling
+            # today is assisted, so the independent ladder starts tomorrow.
+            switched = exchange("review")
+            assert switched["lesson"]["format"] == "spelling" and switched["seen"]
+            assert switched["lesson"]["item"]["sense"]["id"] == recall["item"]["sense"]["id"]
+            assisted = exchange("answer", text=term)
+            row = assisted["result"]["attempt"]
+            assert row["success"] and row["detail"]["answerSeen"] and not row["detail"]["hinted"]
+            assert row["streak"] == 0 and assisted["agenda"]["weak"] == 1 and assisted["due"] == 0
+            now = date.fromisoformat(assisted["agenda"]["date"])
+            assert (date.fromisoformat(assisted["next"]) - now).days == 1
+            state = exchange("tomorrow")
+            print("PASS: switching visible recall to spelling counts as assisted, streak 0, due in 1 day.")
+        for level, gap in enumerate(gaps, start=1 if group == "basic" else 2):
             assert state["agenda"]["fresh"] == 0 and state["agenda"]["due"] == 1
-            task = exchange("review")["lesson"]
+            review = exchange("review")
+            task = review["lesson"]
+            assert not review["seen"] and not task["hinted"]
             assert task["format"] == "spelling" and task["item"]["sense"]["term"] == term
             result = exchange("answer", text=term)
             assert result["due"] == 0 and result["result"]["success"]
+            assert result["result"]["attempt"]["streak"] == min(5, level)
             now = date.fromisoformat(result["agenda"]["date"])
-            assert (date.fromisoformat(result["next"]) - now).days == gap
+            actual = (date.fromisoformat(result["next"]) - now).days
+            assert actual == gap, (term, pace, level, gap, actual)
             for elapsed in range(1, gap + 1):
                 state = exchange("tomorrow")
                 assert state["due"] == int(elapsed == gap)

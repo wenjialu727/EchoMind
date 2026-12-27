@@ -8,10 +8,11 @@ fs.mkdirSync(output,{recursive:true})
 async function test(url){
   assert(/^http:\/\/127\.0\.0\.1:[0-9]+\/[\w-]+$/.test(url))
   const browser=await chromium.launch({channel:process.env.ECHO_BROWSER||'msedge',headless:true})
-  const page=await browser.newPage({viewport:{width:1080,height:760}})
+  const context=await browser.newContext({viewport:{width:1080,height:760}})
+  context.setDefaultTimeout(7500)
+  const page=await context.newPage()
   const errors=[]
   page.on('pageerror',e=>errors.push(e.message))
-  page.setDefaultTimeout(7500)
   const find=a=>page.locator('[data-a="'+a+'"]')
   const idle=async()=>{
     await page.waitForFunction(()=>!busy)
@@ -29,7 +30,8 @@ async function test(url){
     await page.getByRole('button',{name:'interest',exact:true}).first().click()
     await idle()
     await page.locator('#meaning').fill('兴趣')
-    const other=await page.context().newPage()
+    const other=await context.newPage()
+    other.on('pageerror',e=>errors.push(e.message))
     try {
       await other.goto(url)
       await other.getByRole('button',{name:'interest',exact:true}).last().click()
