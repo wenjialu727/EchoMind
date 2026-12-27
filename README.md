@@ -2,9 +2,19 @@
 
 EchoMind 帮助英语学习者记住一个表达在特定语境中的意思。用户确认词义时，应用一并保留原句、选中位置和文章版本。日后修改正文，仍能从生词本或复习结果回到当时的句子。
 
-[设计、数据和网络边界](Docs/Architecture.md) · [阶段 3 验收步骤](Docs/Context.md) · [学习流程回归](Docs/LearningFlow.md) · [原生工程配置](project.yml)
+[阶段 4 学习计划与验收](Docs/StudyPlan.md) · [设计、数据和网络边界](Docs/Architecture.md) · [阶段 3 验收步骤](Docs/Context.md) · [学习流程回归](Docs/LearningFlow.md) · [原生工程配置](project.yml)
 
-## 体验学习流程
+## 试试今天的学习计划
+
+1. 新建材料输入 `My address changed.`，点 address，选择“地址”并收藏。
+2. 进入「复习 → 计划」，选择混合学习、四六级综合和每日 5 项。第一张词卡同时来自生词本和考试词书，展示自己读过的句子。
+3. 揭晓后选择「不认识」，再用原句练一次。首答和订正分别保存，今天还有 4 个新学名额。
+4. 继续学习 hypothesis。翻卡后退出应用，重新打开能从这张卡接着学。改选六级增补后，今天的额度和这个词的进度都保留。
+5. 在「词书」按中英文搜索，查看或暂停单个义项。在 Windows 临时试用里还可以点击「模拟次日」，验证到期项目先于新学出现。
+
+本次词书按 ECDICT 标签筛选，四级精选 3,775 词，六级增补 1,912 词，综合共 5,687 个不同词头。词表不代表官方考试大纲。每日计划与排程可离线使用。
+
+## 体验阅读与收藏
 
 1. 在「阅读」点「新建」。输入或粘贴下面两句，确认并保存。
 2. 点 bank，选择“河岸”并收藏。再点「选短语」，依次点 take 和 off，选择“起飞”。
@@ -13,7 +23,7 @@ EchoMind 帮助英语学习者记住一个表达在特定语境中的意思。�
 
 > We see the river bank. Planes take off now.
 
-顶部的「出发去机场」是固定样文，可用于比较 bank 和 take off 的不同用法。自由选词和收藏从「新建」开始。优先使用 32 个精编表达、47 个原创义项，用本地 ECDICT 索引补充其他单词、短语和变形。导入、查词、收藏与复习均可离线完成。
+顶部的「出发去机场」是固定样文，可用于比较 bank 和 take off 的不同用法。自由选词和收藏从「新建」开始。优先使用 44 个精编表达、59 个原创义项，用本地 ECDICT 索引补充其他单词、短语和变形。导入、查词、收藏与复习均可离线完成。
 
 ## 从文件开始
 
@@ -23,7 +33,7 @@ EchoMind 帮助英语学习者记住一个表达在特定语境中的意思。�
 
 ## 运行和复验
 
-首次准备先在仓库根目录执行 `python3 Tools/build_lexicon.py`。脚本校验固定版本的公开 CSV，生成 `Resources/English.elex`。也可用 `--source 文件路径` 提供哈希一致的本地 CSV。后续在同一工作区可断网构建。Windows 用 `python`。
+首次准备先在仓库根目录执行 `python3 Tools/build_lexicon.py`。脚本校验固定版本的公开 CSV，生成 `Resources/English.elex` 和 `Resources/Exam.json`。也可用 `--source 文件路径` 提供哈希一致的本地 CSV。后续在同一工作区可断网构建。Windows 用 `python`。
 
 - iOS 17 或更高版本。在 Mac 上用 XcodeGen 2.49.1 执行 `xcodegen generate`，打开 `EchoMind.xcodeproj`，选择 EchoMind 和 iPhone 模拟器。签名和真机验证需单独处理。
 - Windows 试用需 Docker Desktop、Python 3.11 及已准备好的 `swift:6.1.2-noble` 镜像。双击 `Tools/TryEchoMind.cmd`，或执行 `python Tools/trial.py` 打开本机试用。试用页与 iOS 共用 Swift 核心，但采用临时数据文件与桌面交互。图片需要 RapidOCR，语境功能需要已安装的 Ollama 和 qwen2.5:3b。不会自动安装模型或调用付费服务。关闭进程或闲置 20 分钟后，临时容器及记录会一并移除。

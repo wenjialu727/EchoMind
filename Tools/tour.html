@@ -1,6 +1,6 @@
 <!doctype html><html lang="zh-CN">
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>EchoMind · 图片校对与语境查词</title>
+<title>EchoMind · 考试词书与每日学习</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#f1f5ef;color:#133c32;font:16px/1.65 system-ui,"Microsoft YaHei",sans-serif}
@@ -15,7 +15,7 @@ button:hover:not(:disabled){box-shadow:0 0 0 2px #6db69b}button:disabled{opacity
 article{background:white;padding:clamp(20px,3vw,32px);border-radius:23px;box-shadow:0 7px 36px #2a614209}
 h1{font-size:clamp(23px,3vw,31px);line-height:1.3;margin:13px 0;letter-spacing:-.5px}
 p{min-height:84px;margin:6px 0 22px;line-height:1.75}#stage{font-weight:650;font-size:14px;color:#126653}
-#ticks{display:grid;grid-template-columns:repeat(10,1fr);gap:4px;margin-top:12px}
+#ticks{display:grid;grid-template-columns:repeat(12,1fr);gap:4px;margin-top:12px}
 #ticks button{border-radius:7px;font-size:13px;font-weight:bold;line-height:2.4;background:#e2eee6}
 #ticks button[aria-pressed=true]{background:#10564c}
 select{font:inherit;color:inherit;width:100%;margin-top:16px;border-radius:12px}
@@ -27,12 +27,12 @@ img{display:block;height:min(86svh,880px);max-width:100%;object-fit:contain;back
 @media(max-width:760px){
 main{display:flex;flex-direction:column;gap:22px;padding:16px;min-height:0}
 aside{max-width:520px}nav{margin:10px 0}article{padding:15px}h1{margin:6px 0}p{margin:4px 0 12px;min-height:0;font-size:14px}
-#ticks button{font-size:11px}select{margin-top:8px}footer{margin-top:8px}img{height:auto;max-height:72svh;width:auto}
+#ticks{grid-template-columns:repeat(9,1fr)}#ticks button{font-size:11px}select{margin-top:8px}footer{margin-top:8px}img{height:auto;max-height:72svh;width:auto}
 }
 </style>
 <main>
 <aside>
-<header><strong>EchoMind</strong><small>阶段 3 · 原生界面回放</small></header>
+<header><strong>EchoMind</strong><small>阶段 4 · 原生界面回放</small></header>
 <nav aria-label="选择设备"><button id="regular">常规屏 · 浅色</button><button id="compact">小屏 · 深色</button></nav>
 <article>
 <div id="stage"></div><div id="ticks"></div>
@@ -47,6 +47,19 @@ aside{max-width:520px}nav{margin:10px 0}article{padding:15px}h1{margin:6px 0}p{m
 <script>
 const data=__CAPTURES__
 const tips=[
+'先从 My address changed. 收藏 address 的“地址”义。再到复习页，选择四六合并词书，设置每天新学 5 项，优先安排自己的生词。',
+'今天有 5 项新学。address 同时来自生词本和考试词书，只占一个名额。',
+'先看你自己读过的句子，尝试回想 address 在这里的意思。卡片会标出两个来源。',
+'翻卡确认“地址”，再按真实印象自评。这里特意选“不认识”，演示答错之后的学习路径。',
+'这一项保留首次记录，安排次日复习。点“再练一次”，趁原句还熟悉时重新判断。',
+'根据原句在多个义项中选出“地址”。练习结果会单独记录。',
+'新学只消耗一个名额，剩余 4 项。加练已经计为一次，订正不冲掉第一次的不认识。',
+'下一项 hypothesis 翻卡后，测试关闭并重新启动了应用。选择“继续上次学习”即可接着刚才的卡片。',
+'重启后仍然停留在已翻开的释义。这次选择“认识”，今天还剩 3 项。',
+'进入拼写加练。只显示中文释义，查看提示后能看到英文首字母和长度。',
+'输入 Hypothesis，大小写差异可以通过。自由加练不消耗名额，也不推迟下一次正式复习。',
+'综合词书显示已接触 2 个词头。可以按单词或中文搜索，查看词义，暂停单个义项。',
+'改为六级增补后，hypothesis 仍算已接触。今日剩余名额保持为 3。接下来回看导入、选义与原句复习。',
 '测试将一张横倒的自编英文 PNG 交给正式文件读取流程。这里可以切换原图和识别区域。',
 '顺时针旋转一次，再裁掉上方空白。缩放、方向校正和裁切都在设备上执行。',
 'Apple Vision 读取处理后的图片，识别初稿进入可编辑的正文框。下面把 noon 改成 six。',
@@ -76,10 +89,10 @@ let index=0,layout='regular'
 function draw(n){
  index=(n+tips.length)%tips.length
  const captures=data[layout]
- $('stage').textContent=String(index+1).padStart(2,'0')+'  /  '+tips.length+'   ·   '+(index<5?'图片校对':index<10?'语境与翻译':index<15?'读与收藏':index<18?'版本和出处':'原句复习')
+ $('stage').textContent=String(index+1).padStart(2,'0')+'  /  '+tips.length+'   ·   '+(index<4?'每日计划':index<7?'错词巩固':index<11?'续学与拼写':index<13?'切换词书':index<18?'图片校对':index<23?'语境与翻译':index<28?'读与收藏':index<31?'版本和出处':'原句复习')
  $('title').textContent=data.titles[index];$('text').textContent=tips[index]
- if(index===7)$('text').textContent=captures.context?'模拟器连接同一台 Mac 上的本地模型，得到 bank 的语境建议。应用仍需用户明确选择。':'本次语境请求未获得结果。提示保留在选词页，下面的离线候选仍可用。'
- if(index===9)$('text').textContent=captures.translate?'只发送当前句，查看同机模型的中文译文。未使用付费接口。接下来演示完整学习流程。':'这台模拟器没有取得 AI 译文，界面保留重试和系统翻译入口。接下来演示完整学习流程。'
+ if(index===20)$('text').textContent=captures.context?'模拟器连接同一台 Mac 上的本地模型，得到 bank 的语境建议。应用仍需用户明确选择。':'本次语境请求未获得结果。提示保留在选词页，下面的离线候选仍可用。'
+ if(index===22)$('text').textContent=captures.translate?'只发送当前句，查看同机模型的中文译文。未使用付费接口。接下来演示完整学习流程。':'这台模拟器没有取得 AI 译文，界面保留重试和系统翻译入口。接下来演示完整学习流程。'
  $('screen').src=captures.images[index];$('screen').alt=data.titles[index]
  $('jump').value=String(index)
  $('back').disabled=!index;$('next').textContent=index===tips.length-1?'从头回放 ↻':'下一步 →'

@@ -7,6 +7,7 @@ struct Input: Decodable {
     let line, first, last: Int?
     let remembered: Bool?
     let raw, kind: String?
+    let plan: StudyPlan?
 }
 
 struct Trial {
@@ -14,7 +15,9 @@ struct Trial {
     let path = URL(fileURLWithPath:"/tmp/local-learning.json")
     var file: NotebookFile
     var source: SourceAnchor?
-    var question: Question?
+    var question: Lesson?
+    var exercises: [StudyItem] = []
+    var dayOffset = 0
 
     init() throws {
         dictionary = try Reading(data: Data(contentsOf:URL(fileURLWithPath:"Resources/Starter.json")),
@@ -38,7 +41,11 @@ struct Trial {
         var response: [String:Any] = [:]
         let dict = dictionary
         var current = cmd.revision.flatMap { file.book.revision($0) }
-        let now = Date()
+        let today = Date()
+        if cmd.action == "tomorrow" { dayOffset += 1; question = nil; exercises = [] }
+        let now = Calendar.current.date(byAdding:.day,value:dayOffset,to:today) ?? today
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd"
         switch cmd.action {
         case "decode":
             guard let bytes = Data(base64Encoded:cmd.raw ?? "") else { throw ImportError.encoding }
@@ -46,7 +53,30 @@ struct Trial {
         case "coverage":
             let terms = (cmd.text ?? "").components(separatedBy:"\n")
             return ["size":dict.lexicon?.count ?? 0,"missing":terms.filter { dict.lookup($0).isEmpty }]
-        case "load": break
+        case "load","tomorrow": break
+        case "configure":
+            try file.update { try $0.configure(cmd.plan,using:dict.catalog) }
+            question = nil
+            exercises = []
+        case "pause":
+            guard let id = cmd.choice, let paused = cmd.remembered,
+                  dict.catalog.contains(id,in:.combined) || file.book.cards.contains(where:{ $0.id == id }) else {
+                throw PlanError.invalid
+            }
+            try file.update { $0.pause(id,paused:paused) }
+        case "browse":
+            guard let name = cmd.kind, let chosen = ExamBook(rawValue:name) else { throw PlanError.invalid }
+            let previous = file.book.historyBySense
+            let filter = Reading.normalize(cmd.text ?? "")
+            let all = dict.catalog.entries(chosen)
+            let items = all.filter { filter.isEmpty || $0.term.contains(filter) || $0.meaning.contains(filter) }
+            let skip = min(max(0,cmd.first ?? 0),items.count)
+            let page: [[String:Any]] = items.dropFirst(skip).prefix(30).map { sense in
+                ["id":sense.id,"term":sense.term,"part":sense.part,"meaning":sense.meaning,
+                 "learned":previous[sense.id] != nil,"paused":file.book.study?.paused.contains(sense.id) == true]
+            }
+            return ["matches":items.count,"entries":page,"start":skip,"count":all.count,
+                    "covered":all.filter { previous[$0.id] != nil }.count]
         case "reopen":
             file = try NotebookFile(url:path)
             question = nil
@@ -80,22 +110,45 @@ struct Trial {
             }
             source = nil
         case "review":
-            guard let card = file.book.due(on:now).first else { throw StudyError.recorded }
-            let item = try file.book.question(for:card.id,using:dict,on:now)
-            question = item
-            response["focus"] = try fragments(item.mark.source)
-            response["options"] = try encode(item.choices)
+            exercises = []
+            question = try file.update { try $0.begin(using:dict,on:now) }
+        case "practice":
+            guard let kind = cmd.kind.flatMap(Drill.init(rawValue:)) else { throw PlanError.empty }
+            exercises = Array(file.book.practiceItems(kind,using:dict,on:now).prefix(30))
+            guard !exercises.isEmpty else { throw PlanError.empty }
+            question = file.book.practice(exercises.removeFirst(),kind:kind,using:dict,on:now)
+        case "practiceNext":
+            guard let kind = cmd.kind.flatMap(Drill.init(rawValue:)), !exercises.isEmpty else { throw PlanError.empty }
+            question = file.book.practice(exercises.removeFirst(),kind:kind,using:dict,on:now)
+        case "reveal":
+            guard let item = question else { throw StudyError.stale }
+            question = try file.update { try $0.help(item,on:now) }
         case "answer":
             guard let item = question else { throw StudyError.recorded }
-            let answer: Answer = cmd.remembered.map { .recall($0) } ?? .choice(cmd.choice ?? "")
-            let result = try file.update { try $0.submit(answer,for:item,on:now) }
+            let answer: Response
+            if let rating = cmd.kind.flatMap(Rating.init(rawValue:)) { answer = .rating(rating) }
+            else if let typed = cmd.text { answer = .spelling(typed) }
+            else if let success = cmd.remembered { answer = .recall(success) }
+            else { answer = .choice(cmd.choice ?? "") }
+            let result = try file.update { try $0.finish(answer,lesson:item,on:now) }
             question = nil
             response["result"] = try encode(result)
-            response["correct"] = item.mark.sense.meaning
-        case "reveal":
-            guard let item = question, item.recall else { throw StudyError.stale }
-            response["correct"] = item.mark.sense.meaning
+            response["correct"] = item.item.sense.meaning
+            response["term"] = item.item.sense.term
+            response["status"] = result.attempt?.title ?? (result.success ? "加练通过" : "再巩固一下")
+            response["again"] = exercises.isEmpty ? "" : (item.drill?.rawValue ?? "")
+            if let first = result.attempt { response["next"] = formatter.string(from:first.next) }
         default: throw StudyError.stale
+        }
+        if ["review","reveal","practice","practiceNext"].contains(cmd.action), let q = question {
+            response["lesson"] = try encode(q)
+            response["options"] = try encode(q.options)
+            response["label"] = q.item.label
+            response["example"] = q.example(in:dict) ?? ""
+            response["sound"] = dict.lexicon?.entries(q.item.sense.term).first?.phonetic ?? ""
+            if let span = q.item.source { response["focus"] = try fragments(span) }
+            if q.revealed { response["correct"] = q.item.sense.meaning }
+            if q.hinted { response["hint"] = q.hint }
         }
         let book = file.book
         let v = current ?? book.latest.first
@@ -118,9 +171,25 @@ struct Trial {
                 ["revision":span.revision, "line":span.sentence,
                  "number":book.revision(span.revision)?.number ?? 0, "parts":try fragments(span)]
             }
-            return ["term":card.sense.term,"meaning":card.sense.meaning,"sources":origins]
+            return ["term":card.sense.term,"meaning":card.sense.meaning,"sources":origins,
+                    "id":card.id,"paused":book.study?.paused.contains(card.id) == true]
         }
-        response["due"] = book.due(on:now).count
+        let schedule = book.agenda(using:dict.catalog,on:now)
+        let records: [[String:Any]] = schedule.today.reversed().map { row in
+            ["term":row.detail?.sense.term ?? row.source?.selected ?? "","result":row.title,
+             "new":row.isNew,"next":formatter.string(from:row.next)]
+        }
+        response["agenda"] = ["due":schedule.due.count,"fresh":schedule.fresh.count,"learned":schedule.learned,
+                              "reviewed":schedule.reviewed,"covered":schedule.covered,"total":schedule.total,
+                              "weak":schedule.weak.count,"practiced":schedule.practiced,"corrected":schedule.corrected,
+                              "resumed":schedule.resumed,"today":records,"date":formatter.string(from:now),
+                              "canSpell":schedule.canSpell,"canRecap":schedule.canRecap,
+                              "simulated":dayOffset,"next":schedule.queue.first?.sense.term ?? ""] as [String:Any]
+        response["titles"] = Dictionary(uniqueKeysWithValues:ExamBook.allCases.map {
+            ($0.rawValue,$0.title + " · " + String(dict.catalog.count($0)) + " 词")
+        })
+        if let plan = book.plan { response["plan"] = try encode(plan) }
+        response["due"] = schedule.queue.count
         response["answers"] = book.attempts.count
         return response
     }

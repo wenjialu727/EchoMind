@@ -15,7 +15,7 @@ DEMO = "We see the river bank. Planes take off now."
 
 def engine():
     cmd = ["docker", "run", "-i", "--rm", "--pull=never", "--network", "none",
-           "--tmpfs", "/tmp:exec", "-e", "HOME=/tmp", "-w", "/work"]
+           "--tmpfs", "/tmp:exec", "-e", "HOME=/tmp", "-e", "TZ=Asia/Shanghai", "-w", "/work"]
     for name in ("Core", "Resources/Learning.json", "Resources/Starter.json", "Resources/English.elex", "Resources/Exam.json", "Tools/Trial"):
         cmd += ["--mount", f"type=bind,src={ROOT / name},dst=/work/{name},readonly"]
     cmd += ["swift:6.1.2-noble", "bash", "-ec",
@@ -73,6 +73,54 @@ def check(child):
     assert exchange("reveal")["correct"] == "灯笼"
     assert not exchange("answer", remembered=False)["result"]["success"]
     print("PASS: imports, dictionary, context anchor, history, reloads, phrase, choice, duplicate rejection, recall.")
+    plan = dict(mode="exam", book="combined", limit=2, preferred=1, pace="regular", spelling=False)
+    settings = exchange("configure", plan=plan)
+    assert settings["agenda"]["total"] == 5687 and settings["due"] == 2
+    assert exchange("browse", kind="advanced", text="hypothesis")["entries"][0]["term"] == "hypothesis"
+    assert exchange("review")["lesson"]["item"]["sense"]["term"] == "address"
+    exchange("reveal")
+    assert exchange("reopen")["agenda"]["resumed"]
+    assert exchange("review")["lesson"]["revealed"]
+    attempt = exchange("answer",kind="unknown")
+    assert attempt["agenda"]["weak"] == 1 and attempt["due"] == 1
+    assert exchange("practice",kind="spelling")["lesson"]["format"] == "spelling"
+    assert exchange("answer",text="Address")["agenda"]["corrected"] == 1
+    assert exchange("review")["lesson"]["item"]["sense"]["term"] == "hypothesis"
+    exchange("reveal")
+    assert exchange("answer",kind="known")["due"] == 0
+    tomorrow = exchange("tomorrow")["agenda"]
+    assert tomorrow["fresh"] == 2 and tomorrow["due"] == 2
+    assert exchange("review")["lesson"]["format"] == "recall"
+    print("PASS: book search, resume after reveal, self-rating, practice isolation and next-day due before new.")
+    # Exercise the complete interval ladders against the real persistence and next-day clock.
+    from datetime import date
+    for group, term, pace, gaps in [
+        ("basic", "address", "regular", [1, 3, 7, 14, 30, 30]),
+        ("advanced", "hypothesis", "intensive", [2, 4, 7, 15, 15]),
+    ]:
+        review_only = dict(plan, book=group, limit=0, preferred=0, spelling=True, pace=pace)
+        state = exchange("configure", plan=review_only)
+        for gap in gaps:
+            assert state["agenda"]["fresh"] == 0 and state["agenda"]["due"] == 1
+            task = exchange("review")["lesson"]
+            assert task["format"] == "spelling" and task["item"]["sense"]["term"] == term
+            result = exchange("answer", text=term)
+            assert result["due"] == 0 and result["result"]["success"]
+            now = date.fromisoformat(result["agenda"]["date"])
+            assert (date.fromisoformat(result["next"]) - now).days == gap
+            for elapsed in range(1, gap + 1):
+                state = exchange("tomorrow")
+                assert state["due"] == int(elapsed == gap)
+            state = exchange("reopen")
+        exchange("review")
+        exchange("reveal")
+        helped = exchange("answer", text=term)
+        assert helped["status"] == "提示后答对" and helped["agenda"]["weak"] == 1
+        assert exchange("tomorrow")["due"] == 1
+        exchange("review")
+        failed = exchange("answer", text="incorrect")
+        assert not failed["result"]["success"] and exchange("tomorrow")["due"] == 1
+    print("PASS: steady and intensive intervals, overdue return, daily boundaries, caps, hint and mistake resets.")
     if "--coverage" in sys.argv:
         import csv
         with open(sys.argv[sys.argv.index("--coverage")+1], encoding="utf-8-sig") as f:
@@ -129,7 +177,7 @@ def serve(child, resources):
         with swift_lock:
             return send(child, command)
     route = "/" + secrets.token_urlsafe(24)
-    html = (TOOLS / "trial.html").read_bytes()
+    html = (TOOLS / "trial.html").read_bytes().replace(b"__PLANNER__", (TOOLS / "planner.js").read_bytes())
     last_request = time.monotonic()
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):

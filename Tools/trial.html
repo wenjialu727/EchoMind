@@ -23,6 +23,11 @@ details{margin:14px 0}summary{cursor:pointer;font-weight:600}.panel{background:#
 aside{max-height:calc(100vh - 36px);overflow:auto}aside button.full{font-size:15px}button.suggest{outline:2px solid #299a7d}
 input[type=range]{width:68%;padding:0;accent-color:#11584c}#scan:empty{display:none}
 @media(max-width:740px){aside{max-height:none}}
+.meter{display:grid;grid-template-columns:repeat(3,1fr);text-align:center;background:#f2f7f4;padding:18px 2px;border-radius:14px;margin-bottom:20px}
+.meter strong,.meter small{display:block}.meter strong{font-size:28px;line-height:1.35;font-variant-numeric:tabular-nums}.meter div+div{border-left:1px solid #d4e7de}
+.logline{border-top:1px solid #e5ebe4;margin:12px 0 0;padding-top:12px}.logline button{font-size:14px;padding:6px 10px}
+progress{width:100%;height:10px;accent-color:#16806a;margin:16px 0 0}
+select{width:100%;display:block;margin:8px 0 14px}#search{flex:1;min-width:132px}
 </style>
 <main>
 <header><strong>EchoMind</strong><nav><button data-a="read">阅读</button><button data-a="book">生词本</button><button data-a="quiz">复习</button></nav><button data-a="reopen">重载记录</button></header>
@@ -40,7 +45,7 @@ const btn=(action,label,css='',index='')=>'<button class="'+css+'" data-a="'+act
 const card=html=>'<article>'+html+'</article>',row=html=>'<div class="row">'+html+'</div>'
 const quote=parts=>'<p class="eng">'+esc(parts[0])+'<mark>'+esc(parts[1])+'</mark>'+esc(parts[2])+'</p>'
 const heading=(title,tag)=>'<article class="banner"><small>'+esc(tag)+'</small><h1>'+esc(title)+'</h1></article>'
-const tip=()=>card('<h2>试一遍完整流程</h2><p>① 填入示例，保存后点 <b>bank</b>，确认“河岸”。</p><p>② 选短语，依次点 <b>take</b> 和 <b>off</b>，确认“起飞”。</p><p>③ 编辑正文，替换为新句并保存。点「重载记录」，去生词本回看 V1。</p><p>④ 进入复习，回答一道原句辨义题。</p>')
+const tip=()=>card('<h2>试一遍完整流程</h2><p>① 填入示例，保存后点 <b>bank</b>，确认“河岸”。</p><p>② 选短语，依次点 <b>take</b> 和 <b>off</b>，确认“起飞”。</p><p>③ 编辑正文，替换为新句并保存。点「重载记录」，去生词本回看 V1。</p><p>④ 进入复习，回答原句辨义题。</p><p>⑤ 设置混合计划，学习考试词。点「模拟次日」验证复习顺序。</p>')
 async function api(action,data={}) {
  const response=await fetch(location.pathname,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,revision:db.revision?.id,...data})})
  if(!response.ok)throw Error('试用进程已停止，请重新启动。')
@@ -122,17 +127,14 @@ function read(){
 }
 function book(){
  tabs('book')
- $('page').innerHTML=heading('生词本','按词义整理  /  '+db.cards.length+' 项')+(db.cards.length?db.cards.map((c,i)=>card('<span class="word">'+esc(c.term)+'</span>　<b>'+esc(c.meaning)+'</b>'+c.sources.map((s,j)=>'<hr>'+quote(s.parts)+btn('source','回看原文 · V'+s.number,'',i+','+j)).join(''))).join(''):card('请先从阅读页收藏词义。'))
- $('side').innerHTML=card('<h2>原句复习</h2><p>还有 '+db.due+' 个词义待复习。</p>'+btn('quiz','进入复习','primary'))
+ $('page').innerHTML=heading('生词本','按词义整理  /  '+db.cards.length+' 项')+(db.cards.length?db.cards.map((c,i)=>card('<span class="word">'+esc(c.term)+'</span>　<b>'+esc(c.meaning)+'</b>　'+btn(c.paused?'resumeSaved':'pauseSaved',c.paused?'恢复学习':'暂停此义项','',c.id)+c.sources.map((s,j)=>'<hr>'+quote(s.parts)+btn('source','回看原文 · V'+s.number,'',i+','+j)).join(''))).join(''):card('请先从阅读页收藏词义。'))
+ $('side').innerHTML=card('<h2>今日学习</h2><p>还有 '+db.due+' 项任务。</p>'+btn('quiz','进入复习','primary'))
 }
-function quiz(){
- tabs('quiz');$('page').innerHTML=heading('待复习 '+db.due+' 项','原句复习  /  已完成 '+db.answers+' 项')+card(db.due?btn('begin','开始复习','primary'):'当前没有待复习的词义。')
- $('side').innerHTML=card('<h2>回到当时的语境</h2>同一个词的不同义项单独复习。同一天每个词义只记录一次。')
-}
-function options(review){
- const list=db.options.map((s,i)=>btn(review?'pick':'save',s.part+'  '+s.meaning,'full',i)).join('')
- const detail=review?'':db.entries.map(e=>'<div><b>'+esc(e.word)+'</b> '+(e.sound?'/'+esc(e.sound)+'/':'')+'</div>'+(e.usage?'<details><summary>用法参考</summary><small>Tatoeba CC0 · 未按义项匹配</small><p>'+esc(e.usage)+'</p></details>':'')).join('')+btn('ask','AI 语境')+'<div class="panel" id="suggestion"></div>'
- return card('<h2>'+(review?'回忆本句含义':'点选一项确认收藏')+'</h2>'+quote(db.focus)+detail+list+(review?(list?'':btn('reveal','揭晓含义','primary')):'<hr><label>自填释义<input maxlength="100" id="meaning" placeholder="没有合适的候选时填写"></label>'+btn('custom','保存个人释义','primary')))
+__PLANNER__
+function options(){
+ const list=db.options.map((s,i)=>btn('save',s.part+'  '+s.meaning,'full',i)).join('')
+ const detail=db.entries.map(e=>'<div><b>'+esc(e.word)+'</b> '+(e.sound?'/'+esc(e.sound)+'/':'')+'</div>'+(e.usage?'<details><summary>用法参考</summary><small>Tatoeba CC0 · 未按义项匹配</small><p>'+esc(e.usage)+'</p></details>':'')).join('')+btn('ask','AI 语境')+'<div class="panel" id="suggestion"></div>'
+ return card('<h2>点选一项确认收藏</h2>'+quote(db.focus)+detail+list+('<hr><label>自填释义<input maxlength="100" id="meaning" placeholder="没有合适的候选时填写"></label>'+btn('custom','保存个人释义','primary')))
 }
 async function act(b){
  const a=b.dataset.a,k=b.dataset.i||'', [i,j]=k.split(',').map(Number)
@@ -150,15 +152,14 @@ async function act(b){
  if(a==='ask')return context(db.context,'suggestion')
  if(a==='apply'){$('meaning').value=k;$('meaning').focus();return}
  if(a==='stop'){b.parentNode.textContent='已停止显示，本次请求不会写入学习记录。';return}
- if(a==='reopen'){await send('reopen',{revision:null});read();$('notice').textContent='已从临时文件重新读取。';return}
+ if(a==='reopen'){await send('reopen',{revision:null});mode==='quiz'?dashboard():read();$('notice').textContent='已从临时文件重新读取。';return}
  if(a==='read'||a==='latest'||a==='open'){await send('load',{revision:a==='open'?k:a==='latest'?db.documents.find(d=>d.document===db.revision.document)?.id:null});return read()}
  if(a==='book')return book()
- if(a==='quiz')return quiz()
  if(a==='range'){if(range)return read();range=true;$('hint').textContent='依次点同一句中的首词和末词';b.textContent='取消选择';return}
  if(a==='word'){
    if(range&&!anchor){anchor=[i,j];b.classList.add('chosen');return}
    if(anchor&&i!==anchor[0])throw Error('请选择同一句中的末词')
-   await send('select',{line:i,first:anchor?anchor[1]:j,last:j});read();$('side').innerHTML=options(false)
+   await send('select',{line:i,first:anchor?anchor[1]:j,last:j});read();$('side').innerHTML=options()
    if(innerWidth<741)$('side').scrollIntoView()
    return
  }
@@ -167,12 +168,7 @@ async function act(b){
    const s=db.cards[i].sources[j]
    await send('load',{revision:s.revision});read();$('line-'+s.line).innerHTML=quote(s.parts);$('line-'+s.line).scrollIntoView({block:'center'});$('side').innerHTML=card('<h2>收藏时的出处</h2>'+quote(s.parts)+btn('book','返回生词本'));return
  }
- if(a==='begin'){await send('review');$('page').innerHTML=options(true);return}
- if(a==='reveal'){await send('reveal');$('page').innerHTML=card('<h1>'+esc(db.correct)+'</h1>'+row(btn('miss','没想起')+btn('know','记得','primary')));return}
- if(['pick','miss','know'].includes(a)){
-   await send('answer',a==='pick'?{choice:db.options[i].id}:{remembered:a==='know'})
-   $('page').innerHTML=card('<h1>'+(db.result.success?(a==='pick'?'答对了':'已记住'):'继续巩固')+'</h1><p>收藏时的含义 · '+esc(db.correct)+'</p>'+btn('quiz','返回复习','primary'))
- }
+ return studyAction(a,k)
 }
 async function run(fn){
  if(busy)return

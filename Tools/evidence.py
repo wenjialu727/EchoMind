@@ -16,7 +16,12 @@ IMPORTS = {"30-original":"01　对照导入的原图","31-processed":"02　旋�
            "33-corrected":"04　校对后保存 V2","34-raw":"05　重启回看 V1","35-txt":"06　导入 UTF-8 文本",
            "36-lexicon":"07　离线查 lantern","37-context":"08　语境建议与离线处理",
            "38-confirm":"09　手动确认词义","39-translation":"10　单句翻译"}
-STEPS = {**IMPORTS, **JOURNEY}
+PLAN = {"40-plan":"01　设置混合学习计划","41-agenda":"02　查看今日任务","42-linked":"03　从自己的例句开始",
+        "43-rating":"04　翻卡自评","44-weak":"05　标为待巩固","45-retry":"06　用原句再练一次",
+        "46-stats":"07　核对首答与订正","47-resume":"08　重启后继续","48-restored":"09　恢复翻卡进度",
+        "49-spell":"10　看提示练拼写","50-spelled":"11　核对拼写结果","51-books":"12　浏览考试词书",
+        "52-switched":"13　换书保留今日进度"}
+STEPS = {**PLAN, **IMPORTS, **JOURNEY}
 INPUTS = ["Tools/build_lexicon.py","Tools/Usage.tsv","Tools/simulator_model.sh","Server/bridge.py",
           "Core", "CoreTests", "App", "AppTests", "UITests", "Resources", "project.yml",
           "Tools/ios.sh", "Tools/narration.txt", "Package.swift", ".github/workflows/ios.yml"]
@@ -34,7 +39,7 @@ def inspect(run, layout, revision, tour=None):
     require(lines[0] == revision and lines[-1].endswith(layout), f"Wrong {layout} build")
     require((folder / "EchoMind.xcodeproj/project.pbxproj").is_file(), "Missing project")
     tests = (data / "tests.log").read_text(encoding="utf-8")
-    for marker in ["testBundledReading", "testFourMeaningsAndReturn", "testLearningJourney",
+    for marker in ["testDailyStudy", "testShippedBooksAreUniqueAndResolvable", "testBundledReading", "testFourMeaningsAndReturn", "testLearningJourney",
                    "testImportPhoto", "testImportText", "testProductionIndex", "testExtendedVocabularyIsBundled"]:
         require(re.search(marker + r".*passed", tests), f"{layout} missing {marker}")
     require(re.search(r"\*\* TEST (?:EXECUTE )?SUCCEEDED \*\*", tests)
@@ -73,7 +78,8 @@ def inspect(run, layout, revision, tour=None):
     def cards(items):
         return "".join(f'<a href="{found[key]}"><img loading="lazy" src="{found[key]}" alt="{label}">{label}</a>'
                        for key, label in items.items())
-    return (f'<h2>{device}</h2><section>{cards(IMPORTS)}</section>'
+    return (f'<h2>{device}</h2><section>{cards(PLAN)}</section>'
+            f'<details><summary>导入和语境回归 · 10 张</summary><section>{cards(IMPORTS)}</section></details>'
             f'<details><summary>学习流程回归 · 13 张</summary><section>{cards(JOURNEY)}</section></details>'
             f'<details><summary>样文回归检查 · 5 张</summary><section>{cards(SCENES)}</section></details>')
 
@@ -86,7 +92,7 @@ def main(run):
     with ZipFile(simulator / "EchoMind-Simulator.zip") as app:
         require({"EchoMind.app/EchoMind", "EchoMind.app/Starter.json","EchoMind.app/Learning.json"}.issubset(app.namelist())
                 and app.testzip() is None, "Invalid simulator archive")
-        for name in ("Learning.json", "Starter.json","English.elex","ECDICT-LICENSE.txt"):
+        for name in ("Learning.json", "Starter.json","Exam.json","English.elex","ECDICT-LICENSE.txt"):
             require(app.read("EchoMind.app/" + name) == (ROOT / "Resources" / name).read_bytes(), "Resource mismatch")
     tour = {"commit":revision[:7], "titles":[v.split("　",1)[1] for v in STEPS.values()]}
     sections = "".join(inspect(run, layout, revision, tour) for layout in ("regular", "compact"))
@@ -102,7 +108,7 @@ section{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(208px,100%
 a{color:inherit;text-decoration:none;display:block;text-align:center;font-weight:600} a:hover{color:#06836d}
 img{width:100%;display:block;border-radius:18px;margin-bottom:12px;box-shadow:0 3px 12px #153e3410}
 summary{padding:18px 0;cursor:pointer}h2{border-top:1px solid #cddecf;padding-top:20px}
-</style><h1>EchoMind · 阶段 3 模拟器实测</h1><p>点击查看原图。自编 PNG 与 TXT 使用正式文件读取路径，未自动操作系统选择器。语境服务是否返回结果请以各设备截图和日志为准。</p>"""
+</style><h1>EchoMind · 阶段 4 模拟器实测</h1><p>点击查看原图。自编 PNG 与 TXT 使用正式文件读取路径，未自动操作系统选择器。语境服务是否返回结果请以各设备截图和日志为准。</p>"""
     (run / "index.html").write_text(page + f"<code>{revision}</code>" + sections + "</html>", encoding="utf-8")
     print("Verified", revision, run / "index.html", run / "replay.html")
 
