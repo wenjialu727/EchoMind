@@ -1,6 +1,6 @@
 <!doctype html><html lang="zh-CN">
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>EchoMind · 考试词书与每日学习</title>
+<title>EchoMind · 听力原声与讲义</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#f1f5ef;color:#133c32;font:16px/1.65 system-ui,"Microsoft YaHei",sans-serif}
@@ -27,12 +27,12 @@ img{display:block;height:min(86svh,880px);max-width:100%;object-fit:contain;back
 @media(max-width:760px){
 main{display:flex;flex-direction:column;gap:22px;padding:16px;min-height:0}
 aside{max-width:520px}nav{margin:10px 0}article{padding:15px}h1{margin:6px 0}p{margin:4px 0 12px;min-height:0;font-size:14px}
-#ticks{grid-template-columns:repeat(9,1fr)}#ticks button{font-size:11px}select{margin-top:8px}footer{margin-top:8px}img{height:auto;max-height:72svh;width:auto}
+#ticks{grid-template-columns:repeat(8,1fr)}#ticks button{font-size:11px}select{margin-top:8px}footer{margin-top:8px}img{height:auto;max-height:72svh;width:auto}
 }
 </style>
 <main>
 <aside>
-<header><strong>EchoMind</strong><small>阶段 4 · 原生界面回放</small></header>
+<header><strong>EchoMind</strong><small>阶段 5 · 原生界面回放</small></header>
 <nav aria-label="选择设备"><button id="regular">常规屏 · 浅色</button><button id="compact">小屏 · 深色</button></nav>
 <article>
 <div id="stage"></div><div id="ticks"></div>
@@ -47,6 +47,19 @@ aside{max-width:520px}nav{margin:10px 0}article{padding:15px}h1{margin:6px 0}p{m
 <script>
 const data=__CAPTURES__
 const tips=[
+'从新建材料的文件入口导入英语短音频。测试将一段系统合成的英文语音送进实际读取流程，没有向模型提供参考稿。',
+'播放后暂停，进度停留在刚听到的位置。可以回退 5 秒、调速，或自己听写。',
+'点“转写英文”。本机 Whisper 对音频进行识别，生成可修改的初稿。核对原声后，这次只保留第一句作为精听材料。',
+'保存后进入 V2，完整初稿保留在 V1。选定起点和终点，记住这段原声。每份材料保留一个手选片段。',
+'点击 bank，按 river bank 的语境确认“河岸”。原句、义项以及音频文件一同保留在设备上。',
+'退出应用后重新进入复习，先听当时选定的片段，再据原句辨别词义。',
+'答题后从结果回到 V2。可以看高亮出处，也能重听已记住的原声。“听全文”可临时退出循环。',
+'第二条路径从可复制文字的英文 PDF 开始。测试先取消第一次选择，再打开一份两页讲义。',
+'提取第 1–2 页，保留页序。保存前可核对分栏、断行和标点。只保存提取的文字与页码。',
+'阅读页显示讲义来自第几页。查词、收藏和复习沿用已有流程。',
+'如果所选范围内含空白页或扫描页，会提示缩小范围或用图片识别。取消后仍能回到编辑器。',
+'输入静音 WAV，系统拦截无声片段，不会凭空填入英文。可以手工听写或重新导入。接下来回看学习计划。',
+
 '先从 My address changed. 收藏 address 的“地址”义。再到复习页，选择四六合并词书，设置每天新学 5 项，优先安排自己的生词。',
 '今天有 5 项新学。address 同时来自生词本和考试词书，只占一个名额。',
 '先看你自己读过的句子，尝试回想 address 在这里的意思。卡片会标出两个来源。',
@@ -89,10 +102,10 @@ let index=0,layout='regular'
 function draw(n){
  index=(n+tips.length)%tips.length
  const captures=data[layout]
- $('stage').textContent=String(index+1).padStart(2,'0')+'  /  '+tips.length+'   ·   '+(index<4?'每日计划':index<7?'错词巩固':index<11?'续学与拼写':index<13?'切换词书':index<18?'图片校对':index<23?'语境与翻译':index<28?'读与收藏':index<31?'版本和出处':'原句复习')
+ $('stage').textContent=String(index+1).padStart(2,'0')+'  /  '+tips.length+'   ·   '+(index<3?'试听与转写':index<7?'原声与复习':index<10?'讲义选页':index<12?'失败与恢复':index<16?'每日计划':index<19?'错词巩固':index<23?'续学与拼写':index<25?'切换词书':index<30?'图片校对':index<35?'语境与翻译':index<40?'读与收藏':index<43?'版本和出处':'原句复习')
  $('title').textContent=data.titles[index];$('text').textContent=tips[index]
- if(index===20)$('text').textContent=captures.context?'模拟器连接同一台 Mac 上的本地模型，得到 bank 的语境建议。应用仍需用户明确选择。':'本次语境请求未获得结果。提示保留在选词页，下面的离线候选仍可用。'
- if(index===22)$('text').textContent=captures.translate?'只发送当前句，查看同机模型的中文译文。未使用付费接口。接下来演示完整学习流程。':'这台模拟器没有取得 AI 译文，界面保留重试和系统翻译入口。接下来演示完整学习流程。'
+ if(index===32)$('text').textContent=captures.context?'模拟器连接同一台 Mac 上的本地模型，得到 bank 的语境建议。应用仍需用户明确选择。':'本次语境请求未获得结果。提示保留在选词页，下面的离线候选仍可用。'
+ if(index===34)$('text').textContent=captures.translate?'只发送当前句，查看同机模型的中文译文。未使用付费接口。接下来演示完整学习流程。':'这台模拟器没有取得 AI 译文，界面保留重试和系统翻译入口。接下来演示完整学习流程。'
  $('screen').src=captures.images[index];$('screen').alt=data.titles[index]
  $('jump').value=String(index)
  $('back').disabled=!index;$('next').textContent=index===tips.length-1?'从头回放 ↻':'下一步 →'

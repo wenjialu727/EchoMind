@@ -153,10 +153,23 @@ def recognize(encoded):
 
 def serve(child, resources):
     ai = None
-    swift_lock, ai_lock, ocr_lock = Lock(), Lock(), Lock()
+    swift_lock, ai_lock, ocr_lock, media_lock = Lock(), Lock(), Lock(), Lock()
 
     def respond(command):
         nonlocal ai
+        if command["action"] in ("pdf","audio","transcribe"):
+            from trial_media import process
+            if not media_lock.acquire(False):
+                return {"error":"上个文件还在处理，请稍后重试。"}
+            try:
+                result = process(command)
+                if result.get("action") == "joinPages":
+                    with swift_lock: return send(child,result)
+                return result
+            except ValueError as error:
+                return {"error":str(error)}
+            finally:
+                media_lock.release()
         if command["action"] == "context":
             if not ai_lock.acquire(False):
                 return {"error": "上个请求仍在计算，请稍后重试。"}
@@ -178,6 +191,10 @@ def serve(child, resources):
             return send(child, command)
     route = "/" + secrets.token_urlsafe(24)
     html = (TOOLS / "trial.html").read_bytes().replace(b"__PLANNER__", (TOOLS / "planner.js").read_bytes())
+    html = html.replace(b"__MEDIA__", (TOOLS / "media.js").read_bytes())
+    demo = ROOT/"build/probes/flight.m4a"
+    source = base64.b64encode(demo.read_bytes()) if demo.is_file() and demo.stat().st_size < 1024*1024 else b""
+    html = html.replace(b"__DEMO_AUDIO__", source)
     last_request = time.monotonic()
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
@@ -190,7 +207,7 @@ def serve(child, resources):
             self.send_header("Content-Type", kind + "; charset=utf-8")
             self.send_header("Cache-Control", "no-store")
             self.send_header("Referrer-Policy", "no-referrer")
-            self.send_header("Content-Security-Policy", "default-src 'none'; connect-src 'self'; img-src blob: data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
+            self.send_header("Content-Security-Policy", "default-src 'none'; connect-src 'self'; img-src blob: data:; media-src blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
@@ -205,7 +222,7 @@ def serve(child, resources):
                 return self.send_error(403)
             try:
                 size = int(self.headers.get("Content-Length", "0"))
-                if not 0 < size <= 24000000:
+                if not 0 < size <= 29000000:
                     return self.send_error(413)
                 command = json.loads(self.rfile.read(size))
                 response = respond(command)

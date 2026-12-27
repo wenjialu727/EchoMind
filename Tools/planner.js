@@ -80,6 +80,7 @@ function lessonView(){
  }
  $('page').innerHTML=heading(formats[q.format],db.label+(q.drill?'　/　自由加练':'　/　正式学习'))+card(prompt+'<hr>'+controls)
  $('side').innerHTML=card('<h2>'+(q.drill?'不影响计划':'自动保存学习进度')+'</h2><p>'+(q.drill?'加练不改变正式作答。':'退出后可接着上次的题。查看提示后答对会安排次日再练。')+'</p>'+btn('quiz','退出本轮'))
+ if(!spell&&db.originDocument)sourceMedia(db.originDocument,false)
  if($('spell'))$('spell').onkeydown=e=>{if(e.key==='Enter')run(()=>act(document.querySelector('button[data-a=spell]')))}
 }
 async function grade(data){

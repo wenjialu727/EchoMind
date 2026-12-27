@@ -2,7 +2,13 @@
 
 EchoMind 帮助英语学习者记住一个表达在特定语境中的意思。用户确认词义时，应用一并保留原句、选中位置和文章版本。日后修改正文，仍能从生词本或复习结果回到当时的句子。
 
-[阶段 4 学习计划与验收](Docs/StudyPlan.md) · [设计、数据和网络边界](Docs/Architecture.md) · [阶段 3 验收步骤](Docs/Context.md) · [学习流程回归](Docs/LearningFlow.md) · [原生工程配置](project.yml)
+[阶段 5 听力与讲义](Docs/Listening.md) · [阶段 4 学习计划与验收](Docs/StudyPlan.md) · [设计、数据和网络边界](Docs/Architecture.md) · [阶段 3 验收步骤](Docs/Context.md) · [学习流程回归](Docs/LearningFlow.md) · [原生工程配置](project.yml)
+
+## 从听力片段开始
+
+1. 点「阅读 → 新建 → 文件」，导入 1 秒至 3 分钟的英语音频。试听、调速，点「转写英文」并校对。可用设备也能从麦克风录音。
+2. 保存后，在阅读页点循环图标，移动进度条分别设定起点、终点，再点「记住片段」。一份材料共享一个区间，随时可切回全文。
+3. 点击原句中的 bank，确认“河岸”并收藏。复习时可以重听这段原声，答完还能回到当时的版本。转写只生成初稿，英文音频留在本机。
 
 ## 试试今天的学习计划
 
@@ -27,18 +33,19 @@ EchoMind 帮助英语学习者记住一个表达在特定语境中的意思。�
 
 ## 从文件开始
 
+- 文字 PDF 支持按页码连续选取最多 12 页。遇到扫描页可改用图片。
 - 选择一张英文图片，或从文件中打开 TXT。图片可转向、四边裁切并在本机进行英文识别。提交校对稿后，通过顶部版本菜单找回初稿。打开对应版本的「对照原图」查看原始图片。
 - 读到单词或短语时，点「AI 语境」查看释义建议、理由和句译。可以采纳、改选、手写，最后自行确认收藏。只想理解句子时点「译句」。AI 需要独立服务，默认不会启动收费模型。
 - 首页齿轮中可查看词典来源、调整服务地址。iOS 17.4 起还可用系统翻译入口，实际可用性取决于设备及语言包。
 
 ## 运行和复验
 
-首次准备先在仓库根目录执行 `python3 Tools/build_lexicon.py`。脚本校验固定版本的公开 CSV，生成 `Resources/English.elex` 和 `Resources/Exam.json`。也可用 `--source 文件路径` 提供哈希一致的本地 CSV。后续在同一工作区可断网构建。Windows 用 `python`。
+首次准备先在仓库根目录执行 `python3 Tools/build_lexicon.py`。脚本校验固定版本的公开 CSV，生成 `Resources/English.elex` 和 `Resources/Exam.json`。也可用 `--source 文件路径` 提供哈希一致的本地 CSV。iOS 工程生成前还需执行 `python3 Tools/prepare_speech.py`，校验离线英文模型与 whisper.cpp 的设备及模拟器框架。后续在同一工作区可断网构建。Windows 用 `python`。
 
 - iOS 17 或更高版本。在 Mac 上用 XcodeGen 2.49.1 执行 `xcodegen generate`，打开 `EchoMind.xcodeproj`，选择 EchoMind 和 iPhone 模拟器。签名和真机验证需单独处理。
-- Windows 试用需 Docker Desktop、Python 3.11 及已准备好的 `swift:6.1.2-noble` 镜像。双击 `Tools/TryEchoMind.cmd`，或执行 `python Tools/trial.py` 打开本机试用。试用页与 iOS 共用 Swift 核心，但采用临时数据文件与桌面交互。图片需要 RapidOCR，语境功能需要已安装的 Ollama 和 qwen2.5:3b。不会自动安装模型或调用付费服务。关闭进程或闲置 20 分钟后，临时容器及记录会一并移除。
+- Windows 试用需 Docker Desktop、Python 3.11 及已准备好的 `swift:6.1.2-noble` 镜像。双击 `Tools/TryEchoMind.cmd`，或执行 `python Tools/trial.py` 打开本机试用。试用页与 iOS 共用 Swift 核心，但采用临时数据文件与桌面交互。音频需要 FFmpeg 和 `python Tools/prepare_speech.py --windows` 准备的本地识别器，文字 PDF 需要 pypdf，图片需要 RapidOCR，语境功能需要已安装的 Ollama 和 qwen2.5:3b。不会自动安装模型或调用付费服务。关闭进程或闲置 20 分钟后，临时容器及记录会一并移除。
 - 执行 `python Tools/local.py` 断网运行 Swift 测试、语法检查和样文校验，执行 `python Tools/trial.py --test` 检查完整学习过程。macOS 或 Linux 也可运行 `swift test`。本机检查不能代替 iOS 编译和手势验证。
-- Windows 可选执行 `Tools/desktop_probes.ps1`，需要已安装的英文系统语音、FFmpeg 和 ffprobe。脚本合成自编的英文片段，在指定时间点解码并校验音量，仅向公开词典请求固定词 apple。
+- Windows 可选执行 `Tools/desktop_probes.ps1`，需要已安装的英文系统语音、FFmpeg 和 ffprobe。脚本合成自编的英文片段，在指定时间点解码并校验音量，仅向公开词典请求固定词 apple。再执行 `python Tools/media_check.py`，可生成本地听力与讲义样本，在试用首页点「导入示例音频」。
 - macOS 集成测试用 `bash Tools/ios.sh`。标准托管运行器分别检查常规屏浅色、小屏深色，并保存提交、机型、日志、原始截图、工程和模拟器发布包。
 
 ### 核对模拟器证据

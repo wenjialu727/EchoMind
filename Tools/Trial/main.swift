@@ -8,6 +8,9 @@ struct Input: Decodable {
     let remembered: Bool?
     let raw, kind: String?
     let plan: StudyPlan?
+    let pages: [String]?
+    let count: Int?
+    let duration, start, end: Double?
 }
 
 struct Trial {
@@ -47,6 +50,16 @@ struct Trial {
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyy-MM-dd"
         switch cmd.action {
+        case "joinPages":
+            let pages = try PDFPages(first:cmd.first ?? 0,last:cmd.last ?? 0,count:cmd.count ?? 0)
+            return ["text":try pages.body(cmd.pages ?? [])]
+        case "segment":
+            guard let v = current, let audio = file.book.media?[v.document]?.track else { throw MediaError.invalid }
+            var range: ListeningRange?
+            if let start = cmd.start, let end = cmd.end {
+                range = try ListeningRange(start:start,end:end,duration:audio.duration)
+            }
+            try file.update { try $0.setSegment(range,document:v.document) }
         case "decode":
             guard let bytes = Data(base64Encoded:cmd.raw ?? "") else { throw ImportError.encoding }
             return ["text":try TextImport.decode(bytes)]
@@ -85,7 +98,14 @@ struct Trial {
             if cmd.action == "edit" && current == nil { throw StudyError.stale }
             current = try file.update { book in
                 if cmd.action == "create", let raw = cmd.raw, let kind = cmd.kind.flatMap(ImportKind.init(rawValue:)) {
-                    return try book.imported(title:cmd.title ?? "",raw:raw,corrected:cmd.text ?? "",kind:kind)
+                    var media: MaterialMedia?
+                    if kind == .audio { media = .audio(try AudioTrack(duration:cmd.duration ?? 0,suffix:"wav")) }
+                    if kind == .pdf {
+                        media = .pdf(try PDFPages(first:cmd.first ?? 0,last:cmd.last ?? 0,count:cmd.count ?? 0))
+                    }
+                    let corrected = cmd.text ?? ""
+                    return try book.imported(title:cmd.title ?? "",raw:raw.isEmpty ? corrected : raw,
+                                             corrected:corrected,kind:kind,media:media)
                 }
                 return try book.save(title:cmd.title ?? "", body:cmd.text ?? "", editing:cmd.action == "edit" ? current : nil)
             }
@@ -146,11 +166,15 @@ struct Trial {
             response["label"] = q.item.label
             response["example"] = q.example(in:dict) ?? ""
             response["sound"] = dict.lexicon?.entries(q.item.sense.term).first?.phonetic ?? ""
-            if let span = q.item.source { response["focus"] = try fragments(span) }
+            if let span = q.item.source {
+                response["focus"] = try fragments(span)
+                response["originDocument"] = file.book.revision(span.revision)?.document
+            }
             if q.revealed { response["correct"] = q.item.sense.meaning }
             if q.hinted { response["hint"] = q.hint }
         }
         let book = file.book
+        response["media"] = try encode(book.media ?? [:])
         let v = current ?? book.latest.first
         if let v {
             response["revision"] = try encode(v)

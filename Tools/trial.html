@@ -28,12 +28,14 @@ input[type=range]{width:68%;padding:0;accent-color:#11584c}#scan:empty{display:n
 .logline{border-top:1px solid #e5ebe4;margin:12px 0 0;padding-top:12px}.logline button{font-size:14px;padding:6px 10px}
 progress{width:100%;height:10px;accent-color:#16806a;margin:16px 0 0}
 select{width:100%;display:block;margin:8px 0 14px}#search{flex:1;min-width:132px}
+.listen{padding:14px;border-radius:14px;background:#f1f6f2;margin:12px 0}.listen audio{width:100%;margin-bottom:10px}.listen button{background:#d9eadf;padding:8px 12px;font-size:14px}.listen button.primary{background:#11584c}
+.cut{display:grid;grid-template-columns:1fr 1fr;gap:15px}.cut input{background:white}
 </style>
 <main>
 <header><strong>EchoMind</strong><nav><button data-a="read">阅读</button><button data-a="book">生词本</button><button data-a="quiz">复习</button></nav><button data-a="reopen">重载记录</button></header>
 <div id="notice" role="alert"></div>
 <section><div id="page"></div><aside id="side"></aside></section>
-<footer>Windows 临时试用 · 与 iPhone 共用 Swift 学习核心和离线词库。图片使用 RapidOCR，AI 使用本机 Qwen，均无需付费。试用进程结束后临时记录清除，原图预览只保留在当前页面。iPhone 界面请看原生回放。</footer>
+<footer>Windows 临时试用 · 与 iPhone 共用 Swift 学习核心和离线词库。图片使用 RapidOCR，语境使用本机 Qwen，音频用离线 Whisper，均无需付费。试用进程结束后临时记录清除，原图和原声只保留在当前页面。iPhone 界面请看原生回放。</footer>
 </main>
 <script>
 const $=id=>document.getElementById(id), esc=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
@@ -55,18 +57,19 @@ async function api(action,data={}) {
 }
 async function send(action,data={}) {db=await api(action,data)}
 function tabs(which){
+ resetImport()
  mode=which;range=false;anchor=null;scan=null;draft=null
  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.a===which))
  $('side').innerHTML=''
 }
 function editor(revise=false){
  tabs('read');edit=revise
- const input=edit?'':'<label>导入 TXT 或单张图片<input id="file" type="file" accept=".txt,image/png,image/jpeg,image/webp"></label><div id="scan"></div><p id="status" role="status"></p>'
+ const input=edit?'':'<label>导入 TXT、图片、文字 PDF 或短音频<input id="file" type="file" accept=".txt,.pdf,.m4a,.wav,.mp3,.aiff,.aif,image/png,image/jpeg,image/webp"></label><div id="scan"></div><p id="status" role="status"></p>'
  $('page').innerHTML=card('<h1>'+(edit?'校对原文':'新建材料')+'</h1>'+input+'<label>标题<input id="title" placeholder="留空自动生成"></label><label>英文正文<textarea id="body" maxlength="20000" placeholder="粘贴一段英文，或填入示例"></textarea></label>'+
  row(btn('fill',edit?'试用改写':'填入示例')+(db.revision?btn('read','取消'):'')+btn('commit',edit?'保存为新版本':'保存并阅读','primary')))
  if(edit){$('title').value=db.revision.title;$('body').value=db.revision.body}
  if(!edit)$('file').onchange=e=>run(()=>importFile(e.target.files[0]))
- $('side').innerHTML=tip()
+ $('side').innerHTML=(!edit&&demo?card('<h2>试试听力材料</h2><p>22 秒英语短文 · 系统合成语音</p>'+btn('listenDemo','导入示例音频','primary full')):'')+tip()
 }
 function draw(){
  const c=$('preview'),ctx=c.getContext('2d'),scale=Math.min(1,2400/Math.max(scan.width,scan.height))
@@ -81,6 +84,8 @@ async function importFile(file){
  if(!file)return
  if($('body').value||draft){$('file').value='';throw Error('请先保存草稿，或重新新建材料。')}
  $('scan').innerHTML='';$('status').textContent=''
+ const ext=file.name.split('.').pop().toLowerCase()
+ if(['pdf','wav','mp3','aif','aiff','m4a'].includes(ext))return importMedia(file,ext)
  if(file.name.toLowerCase().endsWith('.txt')){
   if(file.size>262144)throw Error('TXT 不应超过 256 KB。')
   const raw=await new Promise((resolve,reject)=>{let r=new FileReader();r.onload=()=>resolve(r.result.split(',')[1]);r.onerror=reject;r.readAsDataURL(file)})
@@ -95,6 +100,8 @@ async function importFile(file){
 function finishImport(kind,raw){
  if($('body').value)throw Error('草稿已变化，保留了你的输入。')
  draft={kind,raw};$('body').value=raw;$('file').disabled=true
+ $('side').innerHTML=tip()
+ document.querySelector('[data-a=fill]').hidden=true
  $('status').textContent='请校对。修改后保存会同时保留 V1 原稿。'
  $('scan').innerHTML=''
 }
@@ -122,6 +129,7 @@ function read(){
  row(btn('new','新建材料')+(db.latest?btn('edit','编辑正文'):btn('latest','查看最新版'))+btn('range','选短语'))+
  '<p id="hint">点击单词确认含义，下划线表示已收藏。</p>'+
  db.lines.map((l,i)=>card(row('<small>'+String(i+1).padStart(2,'0')+'</small>'+btn('translate','译句','',i))+'<div class="eng" id="line-'+i+'">'+(l.words.length?l.words.map((w,j)=>esc(w.before)+btn('word',w.word,'token'+(w.tagged?' tagged':''),i+','+j)+esc(w.after)).join(' '):esc(l.text))+'</div><div class="panel" id="translation-'+i+'"></div>')).join('')
+ sourceMedia(v.document,db.latest)
  const original=originals.get(v.document)
  $('side').innerHTML=card('<h2>版本记录</h2>'+db.versions.map(x=>btn('open','V'+x.number,x.id===v.id?'active':'',x.id)).join(' ')+(original?'<details><summary>对照原图</summary><img alt="导入原图" src="'+esc(original)+'"></details>':''))+card('<h2>我的材料</h2>'+db.documents.map(d=>btn('open',d.title,'full',d.id)).join(''))+tip()
 }
@@ -130,6 +138,7 @@ function book(){
  $('page').innerHTML=heading('生词本','按词义整理  /  '+db.cards.length+' 项')+(db.cards.length?db.cards.map((c,i)=>card('<span class="word">'+esc(c.term)+'</span>　<b>'+esc(c.meaning)+'</b>　'+btn(c.paused?'resumeSaved':'pauseSaved',c.paused?'恢复学习':'暂停此义项','',c.id)+c.sources.map((s,j)=>'<hr>'+quote(s.parts)+btn('source','回看原文 · V'+s.number,'',i+','+j)).join(''))).join(''):card('请先从阅读页收藏词义。'))
  $('side').innerHTML=card('<h2>今日学习</h2><p>还有 '+db.due+' 项任务。</p>'+btn('quiz','进入复习','primary'))
 }
+__MEDIA__
 __PLANNER__
 function options(){
  const list=db.options.map((s,i)=>btn('save',s.part+'  '+s.meaning,'full',i)).join('')
@@ -140,7 +149,7 @@ async function act(b){
  const a=b.dataset.a,k=b.dataset.i||'', [i,j]=k.split(',').map(Number)
  if(a==='new'||a==='edit')return editor(a==='edit')
  if(a==='fill'){$('title').value='出发去机场';$('body').value=edit?'The flight was delayed.':fixture;return}
- if(a==='commit'){await send(edit?'edit':'create',{title:$('title').value,text:$('body').value,...draft});if(draft?.kind==='image')originals.set(db.revision.document,URL.createObjectURL($('file').files[0]));return read()}
+ if(a==='commit'){if(speechToken)throw Error('请先停止转写或等待校对。');await send(edit?'edit':'create',{title:$('title').value,text:$('body').value,...draft});if(pendingAudio){audioSources.set(db.revision.document,pendingAudio);pendingAudio=null}if(draft?.kind==='image')originals.set(db.revision.document,URL.createObjectURL($('file').files[0]));return read()}
  if(a==='rotate'){turns=(turns+1)%4;return draw()}
  if(a==='recognize'){
    $('status').textContent='本机识别中…';$('file').disabled=true
@@ -168,7 +177,7 @@ async function act(b){
    const s=db.cards[i].sources[j]
    await send('load',{revision:s.revision});read();$('line-'+s.line).innerHTML=quote(s.parts);$('line-'+s.line).scrollIntoView({block:'center'});$('side').innerHTML=card('<h2>收藏时的出处</h2>'+quote(s.parts)+btn('book','返回生词本'));return
  }
- return studyAction(a,k)
+ return mediaAction(a,k)
 }
 async function run(fn){
  if(busy)return
