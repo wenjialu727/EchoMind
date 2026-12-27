@@ -162,7 +162,7 @@ struct ImportBar: View {
                 } else if text.isEmpty && draft?.raw.isEmpty == true {
                     Text("试听后可手动补文").font(.footnote).foregroundStyle(.secondary)
                     Spacer()
-                    Button("转写英文") { transcribe(audio) }.buttonStyle(.borderedProminent)
+                    Button("转写英文") { transcribe(audio) }.buttonStyle(.borderedProminent).foregroundStyle(Ink.actionText)
                         .accessibilityIdentifier("audio.transcribe")
                 } else if let raw = draft?.raw, !raw.isEmpty {
                     Text("本机转写 · 请校对，修改后保留初稿").font(.footnote).foregroundStyle(.secondary)

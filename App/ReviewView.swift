@@ -29,12 +29,10 @@ struct ReviewView: View {
                             Label(agenda.resumed ? "继续上次学习" : (agenda.due.isEmpty ? "开始新学" : "开始复习"),
                                   systemImage:"play.fill")
                         }.buttonStyle(StudyButton()).accessibilityIdentifier("review.start")
-                    } else if !agenda.today.isEmpty {
-                        Label("本轮完成 · 复习日程已更新",systemImage:"checkmark.circle.fill")
-                            .font(.headline).foregroundStyle(.tint).cardSurface()
-                    } else if book.plan != nil {
-                        Label(book.plan?.limit == 0 ? "仅复习模式 · 暂无到期任务" : "暂无待学项目，可调整计划或添加生词",
-                              systemImage:"checkmark.circle").font(.subheadline).cardSurface()
+                    } else if agenda.today.isEmpty && book.plan == nil && book.cards.isEmpty {
+                        Button { session.tab = .read } label: {
+                            Label("去阅读，收藏第一个词义",systemImage:"book.fill")
+                        }.buttonStyle(StudyButton()).accessibilityIdentifier("review.read")
                     }
                     if let plan = book.plan {
                         progress(plan,agenda)
@@ -57,13 +55,9 @@ struct ReviewView: View {
                     }
                     if !agenda.today.isEmpty { records(agenda) }
                     if !agenda.weak.isEmpty { weaknesses(agenda) }
-                    if book.plan == nil {
-                        Text("未设计划时，直接复习个人收藏。每个词义每天只记录一次正式作答。")
-                            .font(.footnote).foregroundStyle(.secondary)
-                    }
                 }.padding(.horizontal,18).padding(.vertical,12)
             }
-            .background(Color(uiColor:.systemGroupedBackground))
+            .background(Ink.canvas)
             .navigationTitle("今日学习").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement:.topBarLeading) {
@@ -90,7 +84,6 @@ struct ReviewView: View {
                 Image(systemName:plan.mode == .personal ? "bookmark.fill" : "books.vertical.fill").foregroundStyle(.tint)
                 Text(plan.mode == .personal ? "我的生词本" : plan.book.title).font(.headline)
                 Spacer()
-                Button("调整计划") { settings = true }.font(.subheadline)
             }
             if agenda.total > 0 {
                 ProgressView(value:Double(agenda.covered),total:Double(agenda.total))
@@ -115,12 +108,19 @@ struct ReviewView: View {
                 Text("今日 \(agenda.practiced) 次").font(.caption).foregroundStyle(.secondary)
                     .accessibilityIdentifier("drill.count")
             }
-            HStack(spacing:8) {
+            ViewThatFits(in:.horizontal) {
+                HStack(spacing:8) {
+                    drillButton(.weak,"arrow.clockwise",enabled:!agenda.weak.isEmpty)
+                    drillButton(.today,"rectangle.stack",enabled:agenda.canRecap)
+                    drillButton(.spelling,"keyboard",enabled:true)
+                }
+                VStack(spacing:8) {
                 drillButton(.weak,"arrow.clockwise",enabled:!agenda.weak.isEmpty)
                 drillButton(.today,"rectangle.stack",enabled:agenda.canRecap)
                 drillButton(.spelling,"keyboard",enabled:true)
+                }
             }
-            Text("仅练当前学习范围，每轮最多 30 项。今天已订正 \(agenda.corrected) 项，首答和日期不变。")
+            Text("加练不改变首答和复习日期。今天已订正 \(agenda.corrected) 项。")
                 .font(.caption).foregroundStyle(.secondary)
         }
     }
@@ -129,7 +129,7 @@ struct ReviewView: View {
         Button { start(kind) } label: {
             VStack(spacing:7) {
                 Image(systemName:symbol).font(.title3)
-                Text(kind.title).font(.footnote.bold()).minimumScaleFactor(0.78).lineLimit(1)
+                Text(kind.title).font(.footnote.bold()).fixedSize()
             }.frame(maxWidth:.infinity).padding(.vertical,13)
                 .background(Color(uiColor:.secondarySystemGroupedBackground),in:RoundedRectangle(cornerRadius:15))
         }.disabled(!enabled).accessibilityIdentifier("drill." + kind.rawValue)
@@ -146,11 +146,14 @@ struct ReviewView: View {
                     VStack(alignment:.leading,spacing:5) {
                         Text(row.detail?.sense.term ?? row.source?.selected ?? "历史词义")
                             .font(.system(.headline,design:.serif))
+                        if let meaning = row.detail?.sense.meaning {
+                            Text(meaning).lineLimit(2).font(.subheadline)
+                        }
                         Text("下次 \(row.next.formatted(.dateTime.month().day()))").font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
                     Text((row.isNew ? "新学 · " : "") + row.title).font(.subheadline.bold())
-                        .foregroundStyle(row.weak ? Color.orange : Color.accentColor)
+                        .foregroundStyle(row.weak ? Ink.attention : Color.accentColor)
                     if let source = row.source, let version = session.book.revision(source.revision) {
                         Button { showRecord = RevisionFocus(revision:version,source:source) } label: {
                             Image(systemName:"arrow.uturn.backward").frame(width:30,height:38)
@@ -176,6 +179,7 @@ struct ReviewView: View {
     }
 
     private func start(_ drill: Drill? = nil, only item: StudyItem? = nil) {
+        guard round == nil else { return }
         do {
             let dictionary = session.dictionary
             let date = Date()
@@ -197,6 +201,13 @@ private struct DailyHeader: View {
     let agenda: Agenda
     let plan: StudyPlan?
 
+    private var headline: String {
+        if !agenda.queue.isEmpty {
+            return plan == nil ? "待复习 \(agenda.due.count) 项" : "剩余 \(agenda.queue.count) 项"
+        }
+        return agenda.today.isEmpty ? "暂无待学" : "今日已完成"
+    }
+
     var body: some View {
         let total = agenda.today.count + agenda.queue.count
         let fraction = Double(agenda.today.count) / Double(max(total,1))
@@ -204,24 +215,37 @@ private struct DailyHeader: View {
             HStack {
                 VStack(alignment:.leading,spacing:7) {
                     Text(plan?.mode.title ?? "个人复习").font(.subheadline.bold()).foregroundStyle(Ink.mint)
-                    Text(plan == nil ? "待复习 \(agenda.due.count) 项" : "剩余 \(agenda.queue.count) 项")
-                        .font(.system(.title,design:.rounded,weight:.bold)).accessibilityIdentifier("review.count")
+                    Text(headline)
+                        .font(.system(.title,design:.rounded,weight:.bold)).minimumScaleFactor(0.82)
+                        .accessibilityLabel(agenda.queue.isEmpty ? headline + "，剩余 0 项" : headline)
+                        .accessibilityIdentifier("review.count")
                 }
                 Spacer()
-                ZStack {
-                    Circle().stroke(.white.opacity(0.19),lineWidth:6)
-                    Circle().trim(from:0,to:CGFloat(fraction))
-                        .stroke(Ink.mint,style:StrokeStyle(lineWidth:6,lineCap:.round)).rotationEffect(.degrees(-90))
-                    Text("\(Int(fraction*100))%").font(.system(.subheadline,design:.rounded,weight:.bold))
-                }.frame(width:68,height:68)
+                if total > 0 {
+                    ZStack {
+                        Circle().fill(Ink.pine)
+                        Circle().stroke(.white.opacity(0.22),lineWidth:6)
+                        Circle().trim(from:0,to:CGFloat(fraction))
+                            .stroke(Ink.mint,style:StrokeStyle(lineWidth:6,lineCap:.round)).rotationEffect(.degrees(-90))
+                        Text("\(Int(fraction*100))%").font(.system(.subheadline,design:.rounded,weight:.bold))
+                            .lineLimit(1).minimumScaleFactor(0.5).padding(6)
+                    }.frame(width:68,height:68).accessibilityLabel("今日完成百分之\(Int(fraction*100))")
+                } else {
+                    Image(systemName:"books.vertical").font(.largeTitle).foregroundStyle(Ink.mint)
+                }
             }
-            HStack(spacing:10) {
-                value("待新学",agenda.fresh.count)
-                value("待复习",agenda.due.count)
-                value("已完成",agenda.today.count)
+            if total == 0 {
+                Text(plan?.limit == 0 ? "新学已暂停，到期后可继续复习。" : "收藏原句中的词义，或从考试词书开始。")
+                    .font(.subheadline).fixedSize(horizontal:false,vertical:true)
+            } else {
+                HStack(spacing:10) {
+                    if plan != nil { value("待新学",agenda.fresh.count) }
+                    value("待复习",agenda.due.count)
+                    value("已完成",agenda.today.count)
+                }
             }
         }.padding(20).foregroundStyle(.white)
-            .background { Landscape().overlay(Ink.pine.opacity(0.35)).accessibilityHidden(true) }
+            .background { Landscape(travel:false).overlay(Ink.pine.opacity(0.62)).accessibilityHidden(true) }
             .clipShape(RoundedRectangle(cornerRadius:22))
     }
 

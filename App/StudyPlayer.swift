@@ -45,11 +45,11 @@ struct StudyPlayer: View {
                     else if lesson.format != .spelling { controls }
                 }.frame(maxWidth:.infinity,alignment:.leading).padding(19)
             }.id(lesson.id)
-            .background(Color(uiColor:.systemGroupedBackground))
+            .background(Ink.canvas)
             .navigationTitle(lesson.drill?.title ?? lesson.format.title).navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement:.cancellationAction) {
-                    Button(result == nil ? "退出" : "完成") { dismiss() }.accessibilityIdentifier("quiz.done")
+                    Button(result == nil ? "退出" : "返回") { dismiss() }.accessibilityIdentifier("quiz.done")
                 }
                 ToolbarItem(placement:.topBarTrailing) {
                     if lesson.format != .spelling || result != nil {
@@ -125,8 +125,8 @@ struct StudyPlayer: View {
                         ForEach(Rating.allCases,id:\.self) { rating in
                             Button { answer(.rating(rating)) } label: {
                                 Text(rating.title).font(.subheadline.bold()).frame(maxWidth:.infinity,minHeight:48)
-                                    .foregroundStyle(rating == .known ? Color.white : Color.primary)
-                                    .background(rating == .known ? Ink.pine : Color.accentColor.opacity(0.1),
+                                    .foregroundStyle(rating == .known ? Ink.actionText : Color.primary)
+                                    .background(rating == .known ? Color.accentColor : Color.accentColor.opacity(0.1),
                                                 in:RoundedRectangle(cornerRadius:13))
                             }.accessibilityIdentifier("rate." + rating.rawValue)
                         }
@@ -135,7 +135,7 @@ struct StudyPlayer: View {
                     HStack {
                         Button("没想起") { answer(.recall(false)) }.buttonStyle(.bordered)
                             .accessibilityIdentifier("recall.miss")
-                        Button("记得") { answer(.recall(true)) }.buttonStyle(.borderedProminent)
+                        Button("记得") { answer(.recall(true)) }.buttonStyle(.borderedProminent).foregroundStyle(Ink.actionText)
                             .accessibilityIdentifier("recall.know")
                     }.controlSize(.large)
                 }
@@ -194,7 +194,8 @@ struct StudyPlayer: View {
             : !tail.isEmpty
         return VStack(alignment:.leading,spacing:14) {
             Label(status,systemImage:pass ? "checkmark.circle.fill" : "arrow.clockwise.circle")
-                .font(.title3.bold()).foregroundStyle(.tint).accessibilityIdentifier("quiz.result")
+                .font(.title3.bold()).foregroundStyle(pass ? Color.accentColor : Ink.attention)
+                .accessibilityIdentifier("quiz.result")
             if let picked = result.picked, !result.success {
                 Text((lesson.format == .spelling ? "你的拼写 · " : "你选择了 ") + picked)
                     .foregroundStyle(.secondary).accessibilityIdentifier("quiz.picked")
@@ -207,9 +208,12 @@ struct StudyPlayer: View {
             } else {
                 Text("加练已记录，正式首答和复习日期不变。").font(.subheadline).foregroundStyle(.secondary)
             }
-            if item.source != nil { originButton }
-            if attempt?.weak == true {
-                Button("再练一次") { startRetry() }.accessibilityIdentifier("study.retry")
+            HStack(spacing:16) {
+                if item.source != nil { originButton }
+                Spacer()
+                if attempt?.weak == true {
+                    Button("再练一次") { startRetry() }.buttonStyle(.bordered).accessibilityIdentifier("study.retry")
+                }
             }
             Button(canContinue ? "下一项" : "返回今日学习") {
                 if canContinue { next() } else { dismiss() }
@@ -237,12 +241,14 @@ struct StudyPlayer: View {
     }
 
     private func startRetry() {
+        guard result?.attempt?.weak == true else { return }
         retry = true
         let kind: Drill = lesson.format == .spelling ? .spelling : .weak
         move(session.book.practice(item,kind:kind,using:session.dictionary,on:Date()))
     }
 
     private func next() {
+        guard result != nil else { return }
         let reading = session.dictionary
         if let drill = lesson.drill, !retry {
             guard !tail.isEmpty else { dismiss(); return }

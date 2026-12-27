@@ -95,7 +95,7 @@ struct DocumentView: View {
                     }
                 }
             }.padding(18)
-        }.background(Color(uiColor:.systemGroupedBackground))
+        }.background(Ink.canvas)
     }
 
     private func sentenceView(_ line: Sentence, version: Revision, marks: [Mark]) -> some View {
@@ -226,7 +226,13 @@ struct MeaningPicker: View {
                                 Text(sense.meaning).font(.headline)
                                 Spacer()
                             }.cardSurface()
-                        }.buttonStyle(.plain).accessibilityIdentifier("sense." + sense.id)
+                        }.buttonStyle(.plain)
+                            .overlay {
+                                if !manual && selected == sense.id {
+                                    RoundedRectangle(cornerRadius:19).stroke(Color.accentColor,lineWidth:1.6)
+                                        .allowsHitTesting(false)
+                                }
+                            }.accessibilityIdentifier("sense." + sense.id)
                     }
                     if manual || options.isEmpty {
                         TextField("写下本句中的含义", text:$personal, axis:.vertical)
@@ -250,7 +256,7 @@ struct MeaningPicker: View {
                     .disabled(manual || options.isEmpty ? personal.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty : selected == nil)
                     .background(.bar).accessibilityIdentifier("sense.save")
             }
-            .background(Color(uiColor:.systemGroupedBackground))
+            .background(Ink.canvas)
             .navigationTitle("确认词义").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement:.cancellationAction) {
                 Button("取消") { dismiss() }.accessibilityIdentifier("sense.cancel")

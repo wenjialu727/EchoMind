@@ -34,7 +34,7 @@ struct PlanEditor: View {
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                 }.padding(18)
-            }.background(Color(uiColor:.systemGroupedBackground))
+            }.background(Ink.canvas)
                 .navigationTitle("学习计划").navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement:.cancellationAction) { Button("取消") { dismiss() } }
@@ -81,8 +81,8 @@ struct PlanEditor: View {
                     ForEach([5,10,20,30],id:\.self) { number in
                         Button { setLimit(number) } label: {
                             Text("\(number)").font(.subheadline.bold()).frame(maxWidth:.infinity,minHeight:38)
-                                .foregroundStyle(plan.limit == number ? Color.white : Color.primary)
-                                .background(plan.limit == number ? Ink.pine : Color.accentColor.opacity(0.1),
+                                .foregroundStyle(plan.limit == number ? Ink.actionText : Color.primary)
+                                .background(plan.limit == number ? Color.accentColor : Color.accentColor.opacity(0.1),
                                             in:RoundedRectangle(cornerRadius:12))
                         }.accessibilityIdentifier("limit.\(number)")
                     }

@@ -10,26 +10,43 @@ struct VocabularyView: View {
 
     var body: some View {
         let cards = session.book.cards
+        let filtered = cards.filter { query.isEmpty || $0.sense.term.localizedCaseInsensitiveContains(query)
+            || $0.sense.meaning.localizedCaseInsensitiveContains(query) }
         NavigationStack {
             ScrollView {
                 LazyVStack(alignment:.leading,spacing:15) {
                     if cards.isEmpty {
-                        ContentUnavailableView("还没有收藏",systemImage:"bookmark",
-                                               description:Text("在「阅读」里新建材料，点选单词或短语，再确认它在原句中的意思。"))
-                            .padding(.top,50)
+                        ContentUnavailableView {
+                            Label("还没有收藏",systemImage:"bookmark")
+                        } description: {
+                            Text("从样文或自己的材料开始，确认一个单词或短语在原句中的意思。")
+                        } actions: {
+                            Button("去阅读") { session.tab = .read }
+                                .buttonStyle(StudyButton()).accessibilityIdentifier("book.read")
+                        }.padding(.top,36)
                     } else {
-                        Text("\(cards.count) 个词义   ·   \(session.book.marks.count) 处原文")
-                            .font(.subheadline).foregroundStyle(.secondary)
-                        if cards.count > 3 {
-                            TextField("查找表达或释义",text:$query).textFieldStyle(.roundedBorder)
+                        HStack {
+                            Text("\(cards.count) 个词义 · \(session.book.marks.count) 处原文")
+                                .font(.subheadline).foregroundStyle(.secondary).accessibilityIdentifier("book.count")
+                            Spacer()
+                            Button { query = ""; session.tab = .review } label: {
+                                Label("今日学习",systemImage:"arrow.right.circle.fill").labelStyle(.titleAndIcon)
+                                    .font(.subheadline.bold()).padding(.horizontal,12).frame(minHeight:42)
+                                    .background(Color.accentColor.opacity(0.1),in:Capsule())
+                            }.accessibilityIdentifier("book.today")
                         }
-                        ForEach(cards.filter { query.isEmpty || $0.sense.term.localizedCaseInsensitiveContains(query)
-                            || $0.sense.meaning.localizedCaseInsensitiveContains(query) }) { card in
+                        if cards.count >= 2 || !query.isEmpty {
+                            StudySearch(prompt:"查找表达或释义",query:$query)
+                        }
+                        if filtered.isEmpty { NoMatches(query:$query) }
+                        ForEach(filtered) { card in
                             entry(card)
                         }
                     }
                 }.padding(18)
-            }.background(Color(uiColor:.systemGroupedBackground))
+            }.background(Ink.canvas)
+                .scrollDismissesKeyboard(.immediately)
+                .onChange(of:cards.isEmpty) { _, empty in if empty { query = "" } }
                 .navigationTitle("生词本")
                 .problem($error)
                 .sheet(item:$correcting) { choice in
@@ -45,7 +62,7 @@ struct VocabularyView: View {
 
     private func entry(_ card: Card) -> some View {
         let paused = session.book.study?.paused.contains(card.id) == true
-        return VStack(alignment:.leading,spacing:12) {
+        return VStack(alignment:.leading,spacing:9) {
             HStack(alignment:.firstTextBaseline) {
                 Text(card.sense.term).font(.system(.title2,design:.serif,weight:.bold))
                 Spacer()
@@ -59,7 +76,7 @@ struct VocabularyView: View {
                 }.accessibilityLabel(paused ? "恢复此义项" : "暂停此义项")
                     .accessibilityIdentifier("pause." + card.id)
             }
-            if paused { Text("已暂停复习 · 点播放按钮恢复").font(.caption).foregroundStyle(.secondary) }
+            if paused { Text("已暂停复习 · 点右上角恢复").font(.caption).foregroundStyle(.secondary) }
             DictionaryNote(term:card.sense.term)
             Text(card.sense.part + "  " + card.sense.meaning).font(.headline).foregroundStyle(.tint)
             WordDetails(term:card.sense.term,senses:session.dictionary.lookup(card.sense.term))
@@ -67,10 +84,14 @@ struct VocabularyView: View {
                 if let v = session.book.revision(source.revision) {
                     Divider()
                     Highlight(source:source)
-                    Text("\(v.title)  ·  V\(v.number)").font(.caption).lineLimit(1).foregroundStyle(.secondary)
+                    HStack {
+                        Text(v.title).lineLimit(1)
+                        Text("V\(v.number)").fixedSize()
+                    }.font(.caption).foregroundStyle(.secondary)
                     HStack {
                         Button { showOriginal = ChosenSpan(source:source) } label: {
-                            Label("回看原文",systemImage:"arrow.uturn.backward").font(.subheadline.bold()).frame(minHeight:38)
+                            Label(v.origin == .audio ? "回听原声" : "回看原文",systemImage:v.origin == .audio ? "waveform" : "arrow.uturn.backward")
+                                .font(.subheadline.bold()).frame(minHeight:42)
                         }.accessibilityIdentifier("origin.\(card.id).\(index)")
                         Spacer()
                         Button("改选词义") { correcting = ChosenSpan(source:source) }
@@ -125,6 +146,7 @@ struct OriginalView: View {
                         }
                     }.frame(maxWidth:.infinity,alignment:.leading).padding(20)
                 }
+                .background(Ink.canvas)
                 .safeAreaInset(edge:.top) {
                     VStack(alignment:.leading,spacing:4) {
                         Text("V\(revision.number)  ·  \(latest == revision.number ? "当前版本" : "历史版本，最新为 V\(latest)")")

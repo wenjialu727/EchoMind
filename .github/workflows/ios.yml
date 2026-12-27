@@ -6,7 +6,7 @@ on:
         description: Optional standard macOS image for both layouts
         type: choice
         options: [macos-15, macos-26, macos-15-intel]
-        default: macos-26
+        default: macos-15-intel
   push:
     branches: [main]
     paths: ["Core/**", "CoreTests/**", "App/**", "Resources/**", "AppTests/**", "UITests/**", "Tools/ios.sh", "Tools/narration.txt", "Tools/simulator_model.sh", "Tools/build_lexicon.py", "Tools/prepare_speech.py", "Tools/Usage.tsv", "Server/bridge.py", "project.yml", "Package.swift", ".github/workflows/ios.yml"]
@@ -18,8 +18,8 @@ jobs:
     concurrency:
       group: ios-${{ github.ref }}-${{ matrix.layout }}
       cancel-in-progress: true
-    runs-on: ${{ inputs.host || 'macos-26' }}
-    timeout-minutes: 50
+    runs-on: ${{ inputs.host || 'macos-15-intel' }}
+    timeout-minutes: 70
     strategy:
       fail-fast: false
       matrix:
@@ -45,6 +45,16 @@ jobs:
           if [ -d build/Tests.xcresult ]; then
             xcrun xcresulttool export attachments --path build/Tests.xcresult --output-path build/captures
           fi
+      - uses: actions/upload-artifact@v5
+        if: always() && matrix.layout == 'regular' && hashFiles('build/operations.mov') != ''
+        with:
+          name: NativeRecording
+          compression-level: 0
+          retention-days: 2
+          path: |
+            build/operations.mov
+            build/recording.txt
+            build/revision.txt
       - uses: actions/upload-artifact@v5
         if: always()
         with:

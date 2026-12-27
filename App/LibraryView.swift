@@ -8,69 +8,80 @@ struct LibraryView: View {
     @State private var languages = false
     @State private var created: String?
     @State private var query = ""
-    @Environment(\.colorScheme) private var mode
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
+        let library = session.book.latest
+        let visible = library.filter { query.isEmpty || $0.title.localizedCaseInsensitiveContains(query)
+            || $0.body.localizedCaseInsensitiveContains(query) }
         NavigationStack(path: $path) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    HStack {
+                    HStack(spacing:6) {
                         Image(systemName:"book.pages.fill").foregroundStyle(.tint)
                         Text("EchoMind").font(.system(.title, design:.rounded, weight:.bold))
-                        Spacer()
+                            .lineLimit(1).minimumScaleFactor(0.7)
+                            .accessibilityIdentifier("home.brand")
+                        Spacer(minLength:0)
                         Button { languages = true } label: {
-                            Image(systemName:"gearshape").font(.title3).frame(width:36,height:42)
+                            Image(systemName:"gearshape").font(.title3).frame(width:44,height:44)
                         }.accessibilityLabel("语言与词典")
                         Button { creating = true } label: {
-                            Label("新建", systemImage:"plus").font(.headline).padding(.horizontal, 15).padding(.vertical, 10)
-                                .foregroundStyle(.white).background(Ink.pine, in: Capsule())
+                            HStack(spacing:5) {
+                                Image(systemName:"plus")
+                                if !typeSize.isAccessibilitySize { Text("新建") }
+                            }.font(.headline).lineLimit(1).padding(.horizontal,14).frame(minWidth:44,minHeight:44)
+                                .foregroundStyle(Ink.actionText).background(Color.accentColor, in: Capsule())
+                                .accessibilityLabel("新建材料")
                         }.accessibilityIdentifier("home.new")
                     }.font(.title2)
-                    if let latest = session.book.latest.first {
+                    if let latest = library.first {
                         Button { path.append(latest.document) } label: {
-                            banner(heading: "继续阅读  /  V\(latest.number)", title: latest.title,
+                            banner(heading: (latest.origin == .audio ? "继续精听" : "继续阅读") + "  /  V\(latest.number)", title: latest.title,
                                    note: "\(latest.sentences.count) 句   ·   \(session.book.history(latest.document).count) 个版本")
                         }.buttonStyle(.plain).accessibilityIdentifier("home.recent")
                         HStack {
-                            Text("我的材料").font(.title3.bold())
+                            Text("我的材料 · \(library.count)").font(.title3.bold())
                             Spacer()
                             sampleLink
                         }
-                        if session.book.latest.count > 2 {
-                            TextField("搜索标题或正文",text:$query).textFieldStyle(.roundedBorder)
+                        if library.count > 2 {
+                            StudySearch(prompt:"搜索标题或正文",query:$query)
                         }
+                        if visible.isEmpty { NoMatches(query:$query) }
                         LazyVStack(spacing: 12) {
-                            ForEach(session.book.latest.filter { query.isEmpty || $0.title.localizedCaseInsensitiveContains(query)
-                                || $0.body.localizedCaseInsensitiveContains(query) }) { v in
+                            ForEach(visible) { v in
                                 Button { path.append(v.document) } label: {
                                     HStack(spacing: 14) {
-                                        Image(systemName: "doc.text").font(.title2).foregroundStyle(.tint)
+                                        Image(systemName:icon(v)).font(.title3).foregroundStyle(.tint)
+                                            .frame(width:40,height:40).background(Color.accentColor.opacity(0.09),in: Circle())
                                         VStack(alignment: .leading, spacing: 5) {
                                             Text(v.title).font(.headline).lineLimit(1)
                                             Text(v.body).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
                                         }
                                         Spacer()
-                                        Text("V\(v.number)").font(.caption.bold()).foregroundStyle(.tint)
+                                        Text("V\(v.number)").font(.caption.bold()).foregroundStyle(.tint).fixedSize()
                                     }.cardSurface()
                                 }.buttonStyle(.plain)
                             }
                         }
                     } else {
                         NavigationLink { ReaderScene(reading: session.sample) } label: {
-                            banner(heading:"TRAVEL  /  01", title:session.sample.title, note:"打开样文  ·  4 个语境")
+                            banner(heading:"同词不同义  /  01", title:session.sample.title, note:"打开样文，比较 4 个语境 →")
                         }.buttonStyle(.plain).accessibilityIdentifier("home.sample")
-                        Text("读自己的英文材料").font(.title3.bold())
+                        Text("用自己的材料学习").font(.title3.bold())
                         VStack(alignment: .leading, spacing: 18) {
-                            step("text.book.closed", "导入讲义或听力片段", "粘贴英文，或导入图片、TXT、PDF 和音频。")
+                            step("waveform", "新建材料", "粘贴英文，或导入讲义、图片和短音频。")
                             Divider()
                             step("bookmark", "确认在原句中的意思", "同一个表达的不同用法分别收藏。")
                             Divider()
-                            step("arrow.uturn.backward", "回到当时的原文", "即使改过文章，也能从复习题找回出处。")
+                            step("arrow.uturn.backward", "复习时回到原句", "保留收藏时的版本，还能重听原声片段。")
                         }.cardSurface()
                     }
                 }.padding(.horizontal,19).padding(.vertical,16)
             }
-            .background((mode == .dark ? Color(uiColor:.systemGroupedBackground) : Ink.paper).ignoresSafeArea())
+            .scrollDismissesKeyboard(.immediately)
+            .background(Ink.canvas.ignoresSafeArea())
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(.hidden, for:.navigationBar)
             .navigationDestination(for: String.self) { id in DocumentView(document:id) }
@@ -80,6 +91,15 @@ struct LibraryView: View {
             }) {
                 MaterialEditor(original:nil) { created = $0.document }
             }
+        }
+    }
+
+    private func icon(_ version: Revision) -> String {
+        switch version.origin {
+        case .audio: return "waveform"
+        case .image: return "photo"
+        case .pdf: return "doc.richtext"
+        default: return "doc.text"
         }
     }
 
@@ -126,6 +146,7 @@ struct MaterialEditor: View {
     @State private var draft: ImportDraft?
     @State private var working = false
     @State private var recognizing = false
+    @State private var cleared: String?
     @FocusState private var typing: Bool
 
     init(original: Revision?, didSave: @escaping (Revision) -> Void) {
@@ -152,8 +173,11 @@ struct MaterialEditor: View {
                     Text("英文正文").font(.headline)
                     Spacer()
                     if !text.isEmpty {
-                        Button("清空草稿") { text = "" }.font(.subheadline)
+                        Button("清空") { cleared = text; text = "" }.font(.subheadline)
                             .accessibilityIdentifier("editor.clear")
+                    } else if let backup = cleared {
+                        Button("撤销清空") { text = backup; cleared = nil }.font(.subheadline.bold())
+                            .accessibilityIdentifier("editor.undo")
                     }
                     PasteButton(payloadType:String.self) { strings in
                         if let value = strings.first { text += (text.isEmpty ? "" : "\n") + value }
@@ -171,7 +195,8 @@ struct MaterialEditor: View {
                     Text("\(text.count) / 20000").monospacedDigit()
                 }.font(.caption).foregroundStyle(.secondary)
             }.padding().disabled(working)
-                .background(Color(uiColor:.systemGroupedBackground))
+                .background(Ink.canvas)
+                .onChange(of:draft?.kind) { _, _ in cleared = nil }
                 .navigationTitle(original == nil ? "新建材料" : "校对原文").navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement:.cancellationAction) {
@@ -196,6 +221,7 @@ struct MaterialEditor: View {
     }
 
     private func save() {
+        guard !working && !recognizing else { return }
         working = true
         Task {
             defer { working = false }

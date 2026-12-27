@@ -4,6 +4,7 @@ final class PlanJourney: XCTestCase {
     private let app = XCUIApplication()
 
     private func capture(_ name: String) {
+        markFrame(name)
         let shot = XCTAttachment(screenshot:app.screenshot())
         shot.name = name
         shot.lifetime = .keepAlways

@@ -180,7 +180,7 @@ struct ContextPanel: View {
             } else if let failure {
                 Text(failure).font(.footnote).foregroundStyle(.secondary).accessibilityIdentifier("context.failed")
             } else if requestID == nil {
-                Text("AI 仅发送本句\(input.term == nil ? "" : "与选词")至 \(URL(string:address)?.host ?? "语言服务")")
+                Text("仅发送本句\(input.term == nil ? "" : "与选词")至 \(address == ContextClient.local ? "本机语言服务" : URL(string:address)?.host ?? "语言服务")")
                     .lineLimit(2).font(.caption).foregroundStyle(.secondary)
             }
         }
@@ -212,7 +212,7 @@ struct TranslationSheet: View {
                     Text(sentence.text).font(.system(.title2,design:.serif)).lineSpacing(5)
                     ContextPanel(input:ContextRequest(sentence:sentence.text),options:[]) { _,_ in }
                 }.padding(20)
-            }.background(Color(uiColor:.systemGroupedBackground))
+            }.background(Ink.canvas)
                 .navigationTitle("句子翻译").navigationBarTitleDisplayMode(.inline)
                 .toolbar { ToolbarItem(placement:.confirmationAction) {
                     Button("完成") { dismiss() }.accessibilityIdentifier("translation.done")

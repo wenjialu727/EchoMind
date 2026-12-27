@@ -97,14 +97,49 @@ elif [ "$phase" = test ]; then
     xcodebuild test-without-building "${args[@]}" -parallel-testing-enabled NO \
       -resultBundlePath build/Tests.xcresult 2>&1 | tee build/tests.log
   }
-  if ! run_tests; then
+  # The simulator is freshly allocated. Its clipboard, fixtures and study data
+  # contain only the artificial examples used by the tests. Capture the real UI.
+  start_capture() {
+    [ "$LAYOUT" = regular ] && [ "${GITHUB_ACTIONS:-}" = true ] || return 0
+    python3 -c 'import time; print("start", time.time())' > build/recording.txt
+    xcrun simctl io "$udid" recordVideo --codec=h264 --force "$PWD/build/operations.mov" \
+      >> build/recording.txt 2>&1 &
+    recording_pid=$!
+  }
+  stop_capture() {
+    if [ -n "${recording_pid:-}" ]; then
+      kill -INT "$recording_pid" 2>/dev/null || true
+      for _ in {1..35}; do
+        kill -0 "$recording_pid" 2>/dev/null || break
+        sleep 1
+      done
+      kill -TERM "$recording_pid" 2>/dev/null || true
+      wait "$recording_pid" || true
+      python3 -c 'import time; print("stop", time.time())' >> build/recording.txt
+      recording_pid=''
+    fi
+  }
+  start_capture
+  status=0
+  run_tests || status=$?
+  stop_capture
+  if [ "$status" -ne 0 ]; then
     # Retry once only if the accessibility daemon failed before UI assertions.
     grep -q 'Timed out waiting for AX loaded notification' build/tests.log || exit 1
-    if grep -Eq '(testFourMeaningsAndReturn|testLearningJourney).*started' build/tests.log; then exit 1; fi
+    if grep -Eq '(testExampleRound|testFourMeaningsAndReturn|testLearningJourney).*passed' build/tests.log; then exit 1; fi
     mv build/tests.log build/ax-initial.log
     mv build/Tests.xcresult build/Initial.xcresult
-    run_tests
+    start_capture
+    status=0
+    run_tests || status=$?
+    stop_capture
+    [ "$status" -eq 0 ] || exit "$status"
   fi
+  grep -q 'testExampleRound.*passed' build/tests.log
+  grep -q 'testLargerTextAndUndo.*passed' build/tests.log
+  grep -q 'PROBE PATH' build/tests.log
+  grep -q 'PROBE RELOAD' build/tests.log
+  grep -q 'PROBE UNDO' build/tests.log
   grep -q 'testBundledReading.*passed' build/tests.log
   grep -q 'testFourMeaningsAndReturn.*passed' build/tests.log
   grep -q 'testLearningJourney.*passed' build/tests.log

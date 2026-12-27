@@ -8,6 +8,8 @@ struct EchoMindApp: App {
 
 @MainActor
 final class StudySession: ObservableObject {
+    enum Tab: Hashable { case read, vocabulary, review }
+    @Published var tab = Tab.read
     let sample: Reading
     let dictionary: Reading
     @Published private var file: NotebookFile
@@ -78,6 +80,18 @@ final class StudySession: ObservableObject {
     }
 }
 
+private struct StudyTabs: View {
+    @ObservedObject var session: StudySession
+    var body: some View {
+        TabView(selection:$session.tab) {
+            LibraryView().tabItem { Label("阅读", systemImage:"book.fill") }.tag(StudySession.Tab.read)
+            VocabularyView().tabItem { Label("生词本", systemImage:"bookmark.fill") }.tag(StudySession.Tab.vocabulary)
+            ReviewView().tabItem { Label("复习", systemImage:"rectangle.stack.fill") }.tag(StudySession.Tab.review)
+        }
+        .environmentObject(session)
+    }
+}
+
 private struct ReaderRoot: View {
     @State private var session: StudySession?
     @State private var failure: String?
@@ -87,14 +101,9 @@ private struct ReaderRoot: View {
     var body: some View {
         Group {
             if let session {
-                TabView {
-                    LibraryView().tabItem { Label("阅读", systemImage: "book.fill") }
-                    VocabularyView().tabItem { Label("生词本", systemImage: "bookmark.fill") }
-                    ReviewView().tabItem { Label("复习", systemImage: "rectangle.stack.fill") }
-                }
-                .environmentObject(session)
-                .accentColor(scheme == .dark ? Ink.mint : Ink.pine)
-                .tint(scheme == .dark ? Ink.mint : Ink.pine)
+                StudyTabs(session:session)
+                    .accentColor(scheme == .dark ? Ink.mint : Ink.pine)
+                    .tint(scheme == .dark ? Ink.mint : Ink.pine)
             } else if let failure {
                 ContentUnavailableView {
                     Label("学习资料暂时无法打开", systemImage: "book.closed")
@@ -123,9 +132,10 @@ struct StudyButton: ButtonStyle {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.isEnabled) private var enabled
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.font(.headline).frame(maxWidth: .infinity).padding(.vertical, 15)
+        configuration.label.font(.headline).frame(maxWidth:.infinity,minHeight:48).padding(.vertical,2)
             .foregroundStyle(scheme == .dark ? Ink.pine : .white)
             .background(scheme == .dark ? Ink.mint : Ink.pine, in: RoundedRectangle(cornerRadius: 16))
+            .contentShape(Rectangle())
             .opacity(enabled ? (configuration.isPressed ? 0.72 : 1) : 0.4)
     }
 }

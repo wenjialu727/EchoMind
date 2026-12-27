@@ -17,6 +17,7 @@ final class MediaJourney: XCTestCase {
         XCTAssertEqual(XCTWaiter.wait(for:[test],timeout:timeout),.completed,"\(id) expected \(text)",file:file,line:line)
     }
     private func capture(_ id: String) {
+        markFrame(id)
         let shot = XCTAttachment(screenshot:app.screenshot())
         shot.name = id
         shot.lifetime = .keepAlways

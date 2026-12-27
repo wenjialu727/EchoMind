@@ -4,11 +4,22 @@ import EchoCore
 enum Ink {
     static let pine = Color(red: 0.04, green: 0.33, blue: 0.29)
     static let mint = Color(red: 0.73, green: 0.94, blue: 0.83)
-    static let paper = Color(red: 0.96, green: 0.97, blue: 0.95)
+    static let attention = Color(uiColor:UIColor { traits in
+        traits.userInterfaceStyle == .dark ? UIColor(red:1,green:0.78,blue:0.48,alpha:1) :
+            UIColor(red:0.63,green:0.29,blue:0.04,alpha:1)
+    })
+    static let actionText = Color(uiColor:UIColor { traits in
+        traits.userInterfaceStyle == .dark ? UIColor(red:0.04,green:0.28,blue:0.24,alpha:1) : UIColor.white
+    })
+    static let canvas = Color(uiColor:UIColor { traits in
+        traits.userInterfaceStyle == .dark ? UIColor.systemGroupedBackground :
+            UIColor(red:0.96,green:0.97,blue:0.95,alpha:1)
+    })
 }
 
 struct ReaderScene: View {
     let reading: Reading
+    @EnvironmentObject private var session: StudySession
     @Environment(\.colorScheme) private var scheme
     @State private var selected: Reading.Line?
     @ScaledMetric(relativeTo: .body) private var typeSize = 21
@@ -38,7 +49,7 @@ struct ReaderScene: View {
                 .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
                 VStack(alignment: .leading, spacing: 4) {
                     Text("同词不同义").font(.title3.bold())
-                    Text("点选例句，看看高亮表达在这里的意思。")
+                    Text("轻点例句，比较同一个表达的两种意思。")
                         .font(.subheadline).foregroundStyle(.secondary)
                 }
                 VStack(spacing: 0) {
@@ -54,8 +65,12 @@ struct ReaderScene: View {
                                     .lineSpacing(4).multilineTextAlignment(.leading)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .fixedSize(horizontal: false, vertical: true)
-                                Image(systemName: "chevron.right").font(.caption.bold())
-                                    .foregroundStyle(.tertiary).padding(.top, 7)
+                                if session.book.starterMark(line.id,in:reading) != nil {
+                                    Image(systemName:"bookmark.fill").font(.footnote).foregroundStyle(accent).padding(.top,7)
+                                } else {
+                                    Image(systemName:"chevron.right").font(.caption.bold())
+                                        .foregroundStyle(.tertiary).padding(.top,7)
+                                }
                             }
                             .padding(.horizontal, 16).padding(.vertical, 17)
                             .contentShape(Rectangle())
@@ -70,12 +85,21 @@ struct ReaderScene: View {
             }
             .padding(.horizontal, 19).padding(.top, 14).padding(.bottom, 24)
         }
-        .background((scheme == .dark ? Color(uiColor: .systemGroupedBackground) : Ink.paper).ignoresSafeArea())
+        .background(Ink.canvas.ignoresSafeArea())
+        .safeAreaInset(edge:.bottom) {
+            let total = reading.lines.filter { session.book.starterMark($0.id,in:reading) != nil }.count
+            if total > 0 {
+                Button { session.tab = .vocabulary } label: {
+                    Label("已收藏 \(total) 处 · 查看生词本",systemImage:"bookmark.fill")
+                }.buttonStyle(StudyButton()).padding(.horizontal,18).padding(.vertical,8)
+                    .background(.bar).accessibilityIdentifier("sample.book")
+            }
+        }
         .toolbar(.visible, for: .navigationBar)
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $selected) { line in
-            SenseSheet(line: line, senses: reading.lookup(line.marked), accent: accent)
-                .presentationDetents([.medium, .large]).presentationDragIndicator(.visible)
+            SenseSheet(line:line,reading:reading,accent:accent)
+                .presentationDetents([.large]).presentationDragIndicator(.visible)
                 .presentationCornerRadius(28)
         }
     }
@@ -83,7 +107,9 @@ struct ReaderScene: View {
 
 private struct SenseSheet: View {
     let line: Reading.Line
-    let senses: [Sense]
+    let reading: Reading
+    @EnvironmentObject private var session: StudySession
+    @State private var error: String?
     let accent: Color
     @Environment(\.dismiss) private var dismiss
     var body: some View {
@@ -108,7 +134,7 @@ private struct SenseSheet: View {
                 }
                 .padding(15).frame(maxWidth: .infinity, alignment: .leading)
                 .background(accent.opacity(0.10), in: RoundedRectangle(cornerRadius: 16))
-                ForEach(senses.filter { $0.id != line.sense.id }) { other in
+                ForEach(reading.lookup(line.marked).filter { $0.id != line.sense.id }) { other in
                     HStack(alignment: .firstTextBaseline) {
                         Text("另一种用法").font(.subheadline).foregroundStyle(.secondary)
                         Spacer()
@@ -116,14 +142,32 @@ private struct SenseSheet: View {
                     }
                 }
                 Divider()
-                Text("本地样文 · 释义与线索为人工标注").font(.caption).foregroundStyle(.secondary)
+                Text("样文由人工标注。首次收藏时，原文一同存入「我的材料」。")
+                    .font(.footnote).foregroundStyle(.secondary)
             }
             .padding(.horizontal, 22).padding(.vertical, 26)
         }
+        .safeAreaInset(edge:.bottom) {
+            let saved = session.book.starterMark(line.id,in:reading)
+            Button {
+                do {
+                    if saved == nil {
+                        try session.change { try $0.collectExample(line.id,in:reading) }
+                    }
+                    dismiss()
+                } catch { self.error = error.localizedDescription }
+            } label: {
+                if let saved { Label("已收藏「\(saved.sense.meaning)」· 返回",systemImage:"checkmark") }
+                else { Label("收藏「\(line.sense.meaning)」",systemImage:"bookmark") }
+            }.buttonStyle(StudyButton()).padding(.horizontal,20).padding(.vertical,10)
+                .background(.bar).accessibilityIdentifier("sample.collect")
+        }
+        .problem($error)
     }
 }
 
 struct Landscape: View {
+    var travel = true
     var body: some View {
         GeometryReader { geometry in
             let w = geometry.size.width
@@ -131,8 +175,10 @@ struct Landscape: View {
             let x = w * 0.79
             LinearGradient(colors: [Ink.pine, Color(red: 0.12, green: 0.48, blue: 0.4)],
                            startPoint: .leading, endPoint: .trailing)
-            Circle().fill(Color(red: 1, green: 0.8, blue: 0.46))
-                .frame(width: 54, height: 54).position(x: x, y: h * 0.54)
+            if travel {
+                Circle().fill(Color(red: 1, green: 0.8, blue: 0.46))
+                    .frame(width: 54, height: 54).position(x: x, y: h * 0.54)
+            }
             Path { p in
                 p.move(to: CGPoint(x: w * 0.43, y: h))
                 p.addCurve(to: CGPoint(x: w, y: h * 0.4),
@@ -154,8 +200,10 @@ struct Landscape: View {
                            control1: CGPoint(x: w * 0.64, y: h * 0.85),
                            control2: CGPoint(x: w, y: h * 0.8))
             }.fill(Ink.mint.opacity(0.86))
-            Image(systemName: "airplane").font(.title3).rotationEffect(.degrees(-26))
-                .foregroundStyle(.white).position(x: w * 0.91, y: h * 0.22)
+            if travel {
+                Image(systemName: "airplane").font(.title3).rotationEffect(.degrees(-26))
+                    .foregroundStyle(.white).position(x: w * 0.91, y: h * 0.22)
+            }
         }
         .background(Ink.pine)
     }

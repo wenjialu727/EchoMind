@@ -4,6 +4,7 @@ final class LearningJourney: XCTestCase {
     private let app = XCUIApplication()
 
     private func capture(_ name: String) {
+        markFrame(name)
         let attachment = XCTAttachment(screenshot:app.screenshot())
         attachment.name = name
         attachment.lifetime = .keepAlways
