@@ -40,7 +40,7 @@ select{width:100%;display:block;margin:8px 0 14px}#search{flex:1;min-width:132px
 <script>
 const $=id=>document.getElementById(id), esc=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const fixture='We see the river bank. Planes take off now.'
-let db={},mode='read',busy=false,range=false,anchor=null,edit=false
+let db={},mode='read',busy=false,range=false,anchor=null,edit=false,cleared=''
 let draft=null,scan=null,turns=0
 const originals=new Map()
 const btn=(action,label,css='',index='')=>'<button class="'+css+'" data-a="'+action+'" data-i="'+esc(index)+'">'+esc(label)+'</button>'
@@ -63,13 +63,27 @@ function tabs(which){
  $('side').innerHTML=''
 }
 function editor(revise=false){
- tabs('read');edit=revise
+ tabs('read');edit=revise;cleared=''
  const input=edit?'':'<label>导入 TXT、图片、文字 PDF 或短音频<input id="file" type="file" accept=".txt,.pdf,.m4a,.wav,.mp3,.aiff,.aif,image/png,image/jpeg,image/webp"></label><div id="scan"></div><p id="status" role="status"></p>'
  $('page').innerHTML=card('<h1>'+(edit?'校对原文':'新建材料')+'</h1>'+input+'<label>标题<input id="title" placeholder="留空自动生成"></label><label>英文正文<textarea id="body" maxlength="20000" placeholder="粘贴一段英文，或填入示例"></textarea></label>'+
- row(btn('fill',edit?'试用改写':'填入示例')+(db.revision?btn('read','取消'):'')+btn('commit',edit?'保存为新版本':'保存并阅读','primary')))
+ row(btn('fill',edit?'试用改写':'填入示例')+btn('erase','清空')+(db.revision?btn('read','取消'):'')+btn('commit',edit?'保存为新版本':'保存并阅读','primary')))
+ $('body').oninput=()=>{cleared='';document.querySelector('[data-a=erase]').textContent='清空'}
  if(edit){$('title').value=db.revision.title;$('body').value=db.revision.body}
  if(!edit)$('file').onchange=e=>run(()=>importFile(e.target.files[0]))
- $('side').innerHTML=(!edit&&demo?card('<h2>试试听力材料</h2><p>22 秒英语短文 · 系统合成语音</p>'+btn('listenDemo','导入示例音频','primary full')):'')+tip()
+ $('side').innerHTML=(!edit?card('<h2>出发去机场</h2><p>同词不同义 · 4 个语境</p>'+btn('starter','用样文开始学习','primary full')):'')+(!edit&&demo?card('<h2>试试听力材料</h2><p>22 秒英语短文 · 系统合成语音</p>'+btn('listenDemo','导入示例音频','full')):'')+tip()
+}
+function examples(index){
+ tabs('read')
+ const rows=db.starter
+ const saved=rows.filter(x=>x.collected).length
+ $('page').innerHTML=heading('出发去机场','同词不同义  /  01')+
+  rows.map((x,i)=>card(quote(x.parts)+btn('example',x.collected?'已收藏 · '+x.collected:'查看本句义',i===index?'active':'',i))).join('')
+ const x=rows[index]
+ $('side').innerHTML=card('<h2>比较 bank 和 take off</h2><p>点选例句的「查看本句义」，确认后收藏。第一次收藏会保存整篇样文。</p>'+
+ (saved?btn('book','已收藏 '+saved+' 处 · 查看生词本','primary full'):'')+btn('read','返回阅读','full'))+
+ (x?card(quote(x.parts)+'<h2>'+esc(x.meaning)+'</h2><p>'+esc(x.clue)+'</p><small>本地样文 · 人工标注</small>'+
+ (x.collected?'<p>生词本中已保存「'+esc(x.collected)+'」</p>':btn('collectExample','收藏「'+x.meaning+'」','primary full',x.id))):'')
+ if(innerWidth<741&&x)$('side').scrollIntoView()
 }
 function draw(){
  const c=$('preview'),ctx=c.getContext('2d'),scale=Math.min(1,2400/Math.max(scan.width,scan.height))
@@ -136,6 +150,15 @@ function read(){
 function book(){
  tabs('book')
  $('page').innerHTML=heading('生词本','按词义整理  /  '+db.cards.length+' 项')+(db.cards.length?db.cards.map((c,i)=>card('<span class="word">'+esc(c.term)+'</span>　<b>'+esc(c.meaning)+'</b>　'+btn(c.paused?'resumeSaved':'pauseSaved',c.paused?'恢复学习':'暂停此义项','',c.id)+c.sources.map((s,j)=>'<hr>'+quote(s.parts)+btn('source','回看原文 · V'+s.number,'',i+','+j)).join(''))).join(''):card('请先从阅读页收藏词义。'))
+ if(db.cards.length>=2){
+  const cards=[...$('page').querySelectorAll('article')].slice(1)
+  $('page').firstElementChild.insertAdjacentHTML('afterend','<label>查找表达或释义<input id="filterBook" type="search"></label><div id="noMatch" hidden>没有匹配的结果 '+btn('resetBook','显示全部')+'</div>')
+  $('filterBook').oninput=e=>{
+   const term=e.target.value.trim().toLowerCase()
+   cards.forEach((node,i)=>{const c=db.cards[i];node.hidden=!(c.term+' '+c.meaning).toLowerCase().includes(term)})
+   $('noMatch').hidden=cards.some(el=>!el.hidden)
+  }
+ }
  $('side').innerHTML=card('<h2>今日学习</h2><p>还有 '+db.due+' 项任务。</p>'+btn('quiz','进入复习','primary'))
 }
 __MEDIA__
@@ -147,8 +170,24 @@ function options(){
 }
 async function act(b){
  const a=b.dataset.a,k=b.dataset.i||'', [i,j]=k.split(',').map(Number)
+ if(a==='erase'){
+  if(speechToken)throw Error('请先停止转写。')
+  const field=$('body')
+  if(field.value){cleared=field.value;field.value='';b.textContent='撤销清空'}
+  else if(cleared){field.value=cleared;cleared='';b.textContent='清空'}
+  return
+ }
+ if(a==='starter'){
+  if(draft||scan||$('body').value||$('title').value)throw Error('请先保存当前材料。')
+  await send('starter');return examples()
+ }
+ if(a==='example')return examples(i)
+ if(a==='collectExample'){
+  await send(a,{choice:k})
+  return examples(db.starter.findIndex(x=>x.id===k))
+ }
  if(a==='new'||a==='edit')return editor(a==='edit')
- if(a==='fill'){$('title').value='出发去机场';$('body').value=edit?'The flight was delayed.':fixture;return}
+ if(a==='fill'){cleared='';document.querySelector('[data-a=erase]').textContent='清空';$('title').value='出发去机场';$('body').value=edit?'The flight was delayed.':fixture;return}
  if(a==='commit'){if(speechToken)throw Error('请先停止转写或等待校对。');await send(edit?'edit':'create',{title:$('title').value,text:$('body').value,...draft});if(pendingAudio){audioSources.set(db.revision.document,pendingAudio);pendingAudio=null}if(draft?.kind==='image')originals.set(db.revision.document,URL.createObjectURL($('file').files[0]));return read()}
  if(a==='rotate'){turns=(turns+1)%4;return draw()}
  if(a==='recognize'){
@@ -163,7 +202,7 @@ async function act(b){
  if(a==='stop'){b.parentNode.textContent='已停止显示，本次请求不会写入学习记录。';return}
  if(a==='reopen'){await send('reopen',{revision:null});mode==='quiz'?dashboard():read();$('notice').textContent='已从临时文件重新读取。';return}
  if(a==='read'||a==='latest'||a==='open'){await send('load',{revision:a==='open'?k:a==='latest'?db.documents.find(d=>d.document===db.revision.document)?.id:null});return read()}
- if(a==='book')return book()
+ if(a==='book'||a==='resetBook')return book()
  if(a==='range'){if(range)return read();range=true;$('hint').textContent='依次点同一句中的首词和末词';b.textContent='取消选择';return}
  if(a==='word'){
    if(range&&!anchor){anchor=[i,j];b.classList.add('chosen');return}

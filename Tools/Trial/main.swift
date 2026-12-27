@@ -50,6 +50,17 @@ struct Trial {
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyy-MM-dd"
         switch cmd.action {
+        case "starter","collectExample":
+            if cmd.action == "collectExample", let id = cmd.choice {
+                try file.update { try $0.collectExample(id,in:dict) }
+                current = nil
+            }
+            response["starter"] = dict.lines.map { line -> [String:Any] in
+                let mark = file.book.starterMark(line.id,in:dict)
+                return ["id":line.id,"parts":[line.prefix,line.marked,line.suffix],
+                        "meaning":line.sense.meaning,"clue":line.sense.clue,
+                        "collected":mark?.sense.meaning ?? ""]
+            }
         case "joinPages":
             let pages = try PDFPages(first:cmd.first ?? 0,last:cmd.last ?? 0,count:cmd.count ?? 0)
             return ["text":try pages.body(cmd.pages ?? [])]
@@ -201,6 +212,7 @@ struct Trial {
         let schedule = book.agenda(using:dict.catalog,on:now)
         let records: [[String:Any]] = schedule.today.reversed().map { row in
             ["term":row.detail?.sense.term ?? row.source?.selected ?? "","result":row.title,
+             "meaning":row.detail?.sense.meaning ?? "",
              "new":row.isNew,"next":formatter.string(from:row.next)]
         }
         response["agenda"] = ["due":schedule.due.count,"fresh":schedule.fresh.count,"learned":schedule.learned,

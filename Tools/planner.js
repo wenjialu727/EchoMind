@@ -16,7 +16,7 @@ function dashboard(){
    (a.total?'<progress max="'+a.total+'" value="'+a.covered+'"></progress><p>已接触 '+a.covered+' / '+a.total+' 个词头</p>':'')+
    '<small>每日新学 '+p.limit+' 项'+(p.mode==='mixed'?' · 个人优先 '+p.preferred+' 项':'')+' · '+(p.pace==='regular'?'稳步':'考前')+'</small>'):
    card('<h2>制定考试学习计划</h2><p>选一本考试词书，也可以混合自己收藏的生词。</p>'+btn('configure','设置学习计划','primary'))
- const records=done?card('<h2>今天的记录</h2>'+a.today.map(record=>'<div class="logline">'+row('<b class="eng">'+esc(record.term)+'</b><span>'+(record.new?'新学 · ':'')+esc(record.result)+'</span>')+'<small>下次 '+esc(record.next)+'</small></div>').join('')):''
+ const records=done?card('<h2>今天的记录</h2>'+a.today.map(record=>'<div class="logline">'+row('<b class="eng">'+esc(record.term)+'</b><span>'+(record.new?'新学 · ':'')+esc(record.result)+'</span>')+'<small>'+esc(record.meaning)+' · 下次 '+esc(record.next)+'</small></div>').join('')):''
  $('page').innerHTML=top+card(summary+next)+progress+records
  $('side').innerHTML=card(row('<h2>自由加练</h2>'+btn('browse','词书浏览'))+
    '<p>待巩固 '+a.weak+' 项 · 已练 '+a.practiced+' 次 · 已订正 '+a.corrected+' 项</p>'+

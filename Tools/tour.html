@@ -1,6 +1,6 @@
 <!doctype html><html lang="zh-CN">
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>EchoMind · 听力原声与讲义</title>
+<title>EchoMind · 从语境到复习</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#f1f5ef;color:#133c32;font:16px/1.65 system-ui,"Microsoft YaHei",sans-serif}
@@ -32,7 +32,7 @@ aside{max-width:520px}nav{margin:10px 0}article{padding:15px}h1{margin:6px 0}p{m
 </style>
 <main>
 <aside>
-<header><strong>EchoMind</strong><small>阶段 5 · 原生界面回放</small></header>
+<header><strong>EchoMind</strong><small>阶段 6 · 原生界面回放</small></header>
 <nav aria-label="选择设备"><button id="regular">常规屏 · 浅色</button><button id="compact">小屏 · 深色</button></nav>
 <article>
 <div id="stage"></div><div id="ticks"></div>
@@ -47,6 +47,18 @@ aside{max-width:520px}nav{margin:10px 0}article{padding:15px}h1{margin:6px 0}p{m
 <script>
 const data=__CAPTURES__
 const tips=[
+'从阅读首页进入「出发去机场」。在同一段旅程里，bank 和 take off 各有两种意思。',
+'点第一句，river 和 along 提示这里是河岸。确认后收藏，样文也保留在本机。示范释义由人工标注。',
+'下一句要换钱，bank 在这里指银行。这次收藏保留新的原句，前一条仍在。',
+'点「查看生词本」。同一拼写按含义分开，两张卡各自连接收藏时的那句话。',
+'从生词本直接进入「今日学习」。没设考试计划时，可以先复习自己的收藏。',
+'看到原句后选择词义。选项会重新排序，第一题特意答错一次。',
+'反馈同时保留所选答案、收藏时的意思和下次复习日期。点「回看原文」找线索。',
+'原文页定位并高亮收藏时的 bank。点「完成」就能回到刚才的题目。',
+'点「再练一次」并订正。加练单独记录，保留首答结果和原有复习日期。',
+'点「下一项」切换到 bank 的另一种意思。这次用不同的原句独立作答。',
+'正式任务完成两项，另有一次加练。进度表示今日任务完成比例，答对情况单独记录。',
+'重启应用，在生词本试搜一个不存在的词。点「显示全部」恢复，再次进入今日学习，已完成的任务不会重复出现。',
 '从新建材料的文件入口导入英语短音频。测试将一段系统合成的英文语音送进实际读取流程，没有向模型提供参考稿。',
 '播放后暂停，进度停留在刚听到的位置。可以回退 5 秒、调速，或自己听写。',
 '点“转写英文”。本机 Whisper 对音频进行识别，生成可修改的初稿。核对原声后，这次只保留第一句作为精听材料。',
@@ -102,10 +114,11 @@ let index=0,layout='regular'
 function draw(n){
  index=(n+tips.length)%tips.length
  const captures=data[layout]
- $('stage').textContent=String(index+1).padStart(2,'0')+'  /  '+tips.length+'   ·   '+(index<3?'试听与转写':index<7?'原声与复习':index<10?'讲义选页':index<12?'失败与恢复':index<16?'每日计划':index<19?'错词巩固':index<23?'续学与拼写':index<25?'切换词书':index<30?'图片校对':index<35?'语境与翻译':index<40?'读与收藏':index<43?'版本和出处':'原句复习')
+ const groups=[[4,'同词不同义'],[7,'原句辨义'],[12,'订正与复习'],[15,'试听与转写'],[19,'原声与复习'],[22,'讲义选页'],[24,'失败与恢复'],[28,'每日计划'],[31,'错词巩固'],[35,'续学与拼写'],[37,'切换词书'],[42,'图片校对'],[47,'语境与翻译'],[52,'读与收藏'],[55,'版本和出处'],[60,'原句复习']]
+ $('stage').textContent=String(index+1).padStart(2,'0')+'  /  '+tips.length+'   ·   '+groups.find(g=>index<g[0])[1]
  $('title').textContent=data.titles[index];$('text').textContent=tips[index]
- if(index===32)$('text').textContent=captures.context?'模拟器连接同一台 Mac 上的本地模型，得到 bank 的语境建议。应用仍需用户明确选择。':'本次语境请求未获得结果。提示保留在选词页，下面的离线候选仍可用。'
- if(index===34)$('text').textContent=captures.translate?'只发送当前句，查看同机模型的中文译文。未使用付费接口。接下来演示完整学习流程。':'这台模拟器没有取得 AI 译文，界面保留重试和系统翻译入口。接下来演示完整学习流程。'
+ if(index===44)$('text').textContent=captures.context?'模拟器连接同一台 Mac 上的本地模型，得到 bank 的语境建议。应用仍需用户明确选择。':'本次语境请求未获得结果。提示保留在选词页，下面的离线候选仍可用。'
+ if(index===46)$('text').textContent=captures.translate?'只发送当前句，查看同机模型的中文译文。未使用付费接口。接下来演示完整学习流程。':'这台模拟器没有取得 AI 译文，界面保留重试和系统翻译入口。接下来演示完整学习流程。'
  $('screen').src=captures.images[index];$('screen').alt=data.titles[index]
  $('jump').value=String(index)
  $('back').disabled=!index;$('next').textContent=index===tips.length-1?'从头回放 ↻':'下一步 →'

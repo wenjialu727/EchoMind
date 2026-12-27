@@ -25,7 +25,12 @@ MEDIA = {"60-listen":"01　试听英语音频","61-paused":"02　核对播放进
          "63-segment":"04　选择原声片段","64-audio-mark":"05　确认原句中的词义","65-hear-again":"06　重启后听原声复习",
          "66-source":"07　从答案回到原文","67-pages":"08　选取 PDF 页码","68-lecture":"09　校对两页讲义",
          "69-pdf-read":"10　阅读与来源","70-scan-warning":"11　遇到扫描页","71-silence":"12　拒绝静音转写"}
-STEPS = {**MEDIA, **PLAN, **IMPORTS, **JOURNEY}
+PATH = {"80-sample":"01　从四句样文开始","81-shore":"02　沿着河岸走","82-finance":"03　到银行换钱",
+        "83-pair":"04　一个词，两张卡","84-today":"05　今天复习两项","85-question":"06　在原句里辨义",
+        "86-miss":"07　查看答错的原因","87-original":"08　定位到原句","88-fixed":"09　当场订正",
+        "89-another":"10　换一个语境","90-done":"11　完成今日学习","91-empty":"12　重启与搜索恢复"}
+RECOVERY = {"92-large":"放大字号 · 阅读首页","93-restored":"撤销清空 · 恢复正文"}
+STEPS = {**PATH, **MEDIA, **PLAN, **IMPORTS, **JOURNEY}
 INPUTS = ["Tools/prepare_speech.py","Tools/build_lexicon.py","Tools/Usage.tsv","Tools/simulator_model.sh","Server/bridge.py",
           "Core", "CoreTests", "App", "AppTests", "UITests", "Resources", "project.yml",
           "Tools/ios.sh", "Tools/narration.txt", "Package.swift", ".github/workflows/ios.yml"]
@@ -43,18 +48,20 @@ def inspect(run, layout, revision, tour=None):
     require(lines[0] == revision and lines[-1].endswith(layout), f"Wrong {layout} build")
     require((folder / "EchoMind.xcodeproj/project.pbxproj").is_file(), "Missing project")
     tests = (data / "tests.log").read_text(encoding="utf-8")
-    for marker in ["testListenAndReturn","testLecturePages","testBlankPDFPreservesEditor","testInvalidAudioAndSilence",
+    for marker in ["testExampleRound","testLargerTextAndUndo","testListenAndReturn","testLecturePages",
+                   "testBlankPDFPreservesEditor","testInvalidAudioAndSilence",
                    "testDailyStudy", "testShippedBooksAreUniqueAndResolvable", "testBundledReading", "testFourMeaningsAndReturn", "testLearningJourney",
                    "testImportPhoto", "testImportText", "testProductionIndex", "testExtendedVocabularyIsBundled"]:
         require(re.search(marker + r".*passed", tests), f"{layout} missing {marker}")
     require("PROBE WHISPER " in tests and "PROBE MEDIA " in tests, "Missing recognition evidence")
+    require(all(tag in tests for tag in ("PROBE PATH","PROBE RELOAD","PROBE UNDO")), "Missing continuous journey")
     require(re.search(r"\*\* TEST (?:EXECUTE )?SUCCEEDED \*\*", tests)
             and "No symbol named" not in tests, f"{layout} test failure")
     if layout == "regular":
         require("BUILD SUCCEEDED" in (data / "release.log").read_text(encoding="utf-8"), "Release failed")
     captures = data / "captures"
     found = {}
-    scenes = {**STEPS, **SCENES}
+    scenes = {**STEPS, **RECOVERY, **SCENES}
     for test in json.loads((captures / "manifest.json").read_text(encoding="utf-8")):
         for record in test["attachments"]:
             for scene in scenes:
@@ -84,7 +91,9 @@ def inspect(run, layout, revision, tour=None):
     def cards(items):
         return "".join(f'<a href="{found[key]}"><img loading="lazy" src="{found[key]}" alt="{label}">{label}</a>'
                        for key, label in items.items())
-    return (f'<h2>{device}</h2><section>{cards(MEDIA)}</section>'
+    return (f'<h2>{device}</h2><section>{cards(PATH)}</section>'
+            f'<details open><summary>字号与编辑恢复 · 2 张</summary><section>{cards(RECOVERY)}</section></details>'
+            f'<details><summary>试听、讲义与异常 · 12 张</summary><section>{cards(MEDIA)}</section></details>'
             f'<details><summary>每日学习 · 13 张</summary><section>{cards(PLAN)}</section></details>'
             f'<details><summary>导入和语境回归 · 10 张</summary><section>{cards(IMPORTS)}</section></details>'
             f'<details><summary>学习流程回归 · 13 张</summary><section>{cards(JOURNEY)}</section></details>'
@@ -117,7 +126,7 @@ section{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(208px,100%
 a{color:inherit;text-decoration:none;display:block;text-align:center;font-weight:600} a:hover{color:#06836d}
 img{width:100%;display:block;border-radius:18px;margin-bottom:12px;box-shadow:0 3px 12px #153e3410}
 summary{padding:18px 0;cursor:pointer}h2{border-top:1px solid #cddecf;padding-top:20px}
-</style><h1>EchoMind · 阶段 5 模拟器实测</h1><p>点击查看原图。自编音频、文字 PDF、PNG 与 TXT 使用正式文件读取路径，未自动操作系统选择器。语境服务是否返回结果请以各设备截图和日志为准。</p>"""
+</style><h1>EchoMind · 阶段 6 模拟器实测</h1><p>点击查看原图。自编音频、文字 PDF、PNG 与 TXT 使用正式文件读取路径，未自动操作系统选择器。语境服务是否返回结果请以各设备截图和日志为准。</p>"""
     (run / "index.html").write_text(page + f"<code>{revision}</code>" + sections + "</html>", encoding="utf-8")
     print("Verified", revision, run / "index.html", run / "replay.html")
 
