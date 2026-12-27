@@ -122,6 +122,37 @@ final class ImportJourney: XCTestCase {
         capture(scene)
     }
 
+    func testTwoPersonalMeanings() {
+        let input = "Her interest in physics grew. The loan earns interest monthly."
+        launch(Data(input.utf8),format:"txt")
+        XCTAssertTrue(app.descendants(matching:.any)["import.ready"].waitForExistence(timeout:15))
+        button("editor.save")
+        for (id, gloss) in [("token.0.1","curiosity"),("token.1.3","cost of borrowing")] {
+            button(id)
+            button("sense.manual")
+            let field = app.descendants(matching:.any)["sense.custom"]
+            XCTAssertTrue(field.waitForExistence(timeout:8))
+            if !field.isHittable { app.swipeUp() }
+            field.tap()
+            field.typeText(gloss)
+            let preview = app.staticTexts["sense.preview"]
+            XCTAssertTrue(preview.waitForExistence(timeout:5))
+            XCTAssertTrue(preview.label.lowercased().contains(gloss))
+            capture(id == "token.0.1" ? "56-personal-edit" : "57-personal-second")
+            button("sense.save")
+            let notice = app.staticTexts["reader.notice"]
+            let saved = NSPredicate(format:"exists == true AND label CONTAINS[c] %@",gloss)
+            XCTAssertEqual(XCTWaiter.wait(for:[XCTNSPredicateExpectation(predicate:saved,object:notice)],timeout:10),.completed)
+        }
+        let tab = app.tabBars.buttons["生词本"]
+        XCTAssertTrue(tab.waitForExistence(timeout:10))
+        tab.tap()
+        let count = app.staticTexts["book.count"]
+        XCTAssertTrue(count.waitForExistence(timeout:10))
+        XCTAssertTrue(count.label.contains("2 个词义"))
+        capture("58-personal-pair")
+    }
+
     func testImportText() {
         let input = "A heron stood on the muddy river bank. A paper lantern glowed."
         launch(Data([0xef,0xbb,0xbf]) + Data(input.utf8),format:"txt")

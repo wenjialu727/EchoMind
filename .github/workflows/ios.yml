@@ -33,9 +33,31 @@ jobs:
       - name: Prepare simulator
         run: bash Tools/ios.sh prepare
       - name: Compile app and tests
+        if: matrix.layout == 'regular'
         run: bash Tools/ios.sh compile
       - name: Check reading on iPhone
+        if: matrix.layout == 'regular'
         run: bash Tools/ios.sh test
+      - name: Check the standalone project on the compact iPhone
+        if: matrix.layout == 'compact'
+        run: |
+          set -euo pipefail
+          standalone=$(mktemp -d "$RUNNER_TEMP/standalone.XXXXXX")
+          for item in App AppTests Core CoreTests UITests Tools Resources Vendor EchoMind.xcodeproj; do
+            ditto "$item" "$standalone/$item"
+          done
+          test ! -e "$standalone/.git"
+          save_evidence() {
+            for folder in "$standalone"/build/offline-compact.*; do
+              [ -d "$folder" ] || continue
+              for item in compile.log tests.log Initial.xcresult Tests.xcresult ax-initial.log; do
+                if [ -e "$folder/$item" ]; then mv "$folder/$item" "build/$item"; fi
+              done
+              if [ -f "$folder/revision.txt" ]; then cp "$folder/revision.txt" build/standalone.txt; fi
+            done
+          }
+          trap save_evidence EXIT
+          (cd "$standalone" && bash Tools/ios.sh offline)
       - name: Build Release for simulator
         if: matrix.layout == 'regular'
         run: bash Tools/ios.sh release

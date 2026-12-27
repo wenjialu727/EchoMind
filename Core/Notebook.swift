@@ -103,6 +103,16 @@ public struct Notebook: Codable, Equatable, Sendable {
         let key = Reading.normalize(term)
         // Show the same snapshot we will actually store, even if an updated
         // dictionary now supplies a different gloss or clue for this ID.
+        if !attempts.isEmpty {
+            var outstanding = Set(result.map(\.id))
+            for row in attempts.reversed() where outstanding.contains(row.senseID) {
+                guard let saved = row.detail?.sense, Reading.normalize(saved.term) == key,
+                      let index = result.firstIndex(where: { $0.id == saved.id }) else { continue }
+                result[index] = saved
+                outstanding.remove(saved.id)
+                if outstanding.isEmpty { break }
+            }
+        }
         var seen = Set<String>()
         for mark in marks where seen.insert(mark.sense.id).inserted && Reading.normalize(mark.sense.term) == key {
             if let i = result.firstIndex(where: { $0.id == mark.sense.id }) {
@@ -137,17 +147,24 @@ public struct Notebook: Codable, Equatable, Sendable {
         let clean = meaning.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty, clean.count <= 100 else { throw StudyError.meaning }
         let term = Reading.normalize(source.selected)
+        // Restoring the same personal answer at this exact anchor takes precedence
+        // over an unrelated active card. Never rewrite attempts or merge histories.
+        var previous: Sense?
+        var ambiguous = false
+        for row in attempts.reversed() where row.senseID.hasPrefix("personal.") {
+            guard let saved = row.detail?.sense, saved.term == term, saved.meaning == clean else { continue }
+            if row.source == source { try put(saved,at:source); return }
+            if let first = previous, first.id != saved.id { ambiguous = true }
+            previous = saved
+        }
         if let match = candidates(term, using: dictionary).first(where: { $0.meaning == clean }) {
             try put(match, at: source)
             return
         }
-        // An edit A → B → A can temporarily remove A's last mark. Only
-        // restore an exact personal answer for this same version and range.
-        if let previous = attempts.last(where: {
-            $0.source == source && $0.senseID.hasPrefix("personal.") &&
-            $0.detail?.sense.term == term && $0.detail?.sense.meaning == clean
-        })?.detail?.sense {
-            try put(previous, at: source)
+        // The last mark can be absent while another occurrence is being edited.
+        // Reuse only an unambiguous exact (surface, personal gloss) pair.
+        if !ambiguous, let previous {
+            try put(previous,at:source)
             return
         }
         try put(Sense(id: "personal." + UUID().uuidString, term: term,

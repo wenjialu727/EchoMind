@@ -33,7 +33,8 @@ public struct Lesson: Identifiable, Equatable, Codable, Sendable {
         } else if spell {
             format = .spelling
             options = []
-        } else if item.source != nil && Question.canChoose(candidates, target:item.id) {
+        } else if item.source != nil && candidates.contains(item.sense)
+                    && Question.canChoose(candidates, target:item.id) {
             format = .choice
             options = candidates.shuffled()
         } else {
@@ -152,8 +153,12 @@ extension Notebook {
             guard study?.paused.contains(row.senseID) != true else { return nil }
             let card = personal[row.senseID]
             let inBook = book.map { reading.catalog.contains(row.senseID,in:$0) } ?? false
-            guard inBook || (plan?.mode != .exam && card != nil),
-                  let sense = row.detail?.sense ?? card?.sense else { return nil }
+            guard inBook || (plan?.mode != .exam && card != nil) else { return nil }
+            // A legacy answer can outlive its last bookmark. Only an exact,
+            // active book ID can supply the missing snapshot.
+            guard let sense = row.detail?.sense ?? card?.sense ?? book.flatMap({ selected in
+                reading.catalog.entries(selected).first { $0.id == row.senseID }
+            }) else { return nil }
             let previous = row.source.flatMap { at($0)?.sense.id == row.senseID ? $0 : nil }
             return StudyItem(sense:sense,source:plan?.mode == .exam ? nil : (previous ?? card?.sources.first),
                              inBook:inBook,fresh:false)
@@ -191,11 +196,7 @@ extension Notebook {
         var lesson = Lesson(item:head,using:reading,date:date,drill:nil,spell:plan?.spelling == true)
         if study == nil { study = StudyState() }
         study?.discardPending()
-        if let reveals = study?.revealedAt {
-            let today = reveals.filter { calendar.isDate($0.value,inSameDayAs:date) }
-            study?.revealedAt = today.isEmpty ? nil : today
-            if today[head.id] != nil { lesson.restoreReveal() }
-        }
+        if study?.answerWasVisible(for:lesson,calendar:calendar) == true { lesson.restoreReveal() }
         if let helped = study?.helpDay, calendar.isDate(helped,inSameDayAs:date),
            study?.assisted?.contains(head.id) == true {
             lesson.restoreHelp()

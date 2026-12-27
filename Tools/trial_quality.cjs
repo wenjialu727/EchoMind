@@ -26,6 +26,23 @@ async function test(url){
     await page.locator('#body').waitFor()
     await page.locator('#body').fill('She showed interest in music. The bank pays interest monthly. A lantern glowed.')
     await tap('commit')
+    await page.getByRole('button',{name:'interest',exact:true}).first().click()
+    await idle()
+    await page.locator('#meaning').fill('兴趣')
+    const other=await page.context().newPage()
+    try {
+      await other.goto(url)
+      await other.getByRole('button',{name:'interest',exact:true}).last().click()
+      await other.locator('#meaning').waitFor()
+      assert.notEqual((await state()).selectionID,await other.evaluate(()=>db.selectionID))
+      for(const action of ['save','custom']){
+        await tap(action)
+        assert.match(await page.locator('#notice').innerText(),/重新打开/)
+        assert.equal(await page.locator('#meaning').inputValue(),'兴趣')
+      }
+      assert.equal(await other.evaluate(async()=>(await api('load')).cards.length),0)
+    } finally { await other.close() }
+    console.log('PASS: stale tab cannot save either a dictionary choice or a custom meaning')
     for(const [i,word] of ['兴趣','利息'].entries()){
       await page.getByRole('button',{name:'interest',exact:true}).nth(i).click()
       await idle()

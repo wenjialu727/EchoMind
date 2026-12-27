@@ -406,6 +406,75 @@ final class StudyTests: XCTestCase {
         }
     }
 
+    func testChangingQuestionDirectionOnlyMarksVisibleAnswers() throws {
+        let d = try small()
+        var base = Notebook()
+        let v = try base.save(title:"",body:"My address changed.")
+        try base.confirm("address.place",at:v.sentences[0].select(in:v.id,from:1,to:1),using:d)
+        let choice = StudyPlan(mode:.mixed,limit:1,preferred:1)
+        let spell = StudyPlan(mode:.mixed,limit:1,preferred:1,spelling:true)
+        let recall = StudyPlan(mode:.exam,limit:1,preferred:0)
+        try base.configure(choice,using:d.catalog)
+        _ = try rate(&base,d,.known)
+        for (first,second,exposed) in [(choice,spell,true),(spell,choice,true),(recall,spell,true),
+                                       (choice,choice,false),(spell,spell,false),(recall,choice,false)] {
+            var b = base
+            try b.configure(first,using:d.catalog)
+            let q = try b.begin(using:d,on:day(1),calendar:calendar)
+            XCTAssertFalse(q.hinted || q.revealed || q.answerSeen)
+            XCTAssertEqual(try b.begin(using:d,on:day(1),calendar:calendar),q)
+            b.pause(q.item.id,paused:true)
+            b.pause(q.item.id,paused:false)
+            try b.configure(second,using:d.catalog)
+            b = try JSONDecoder().decode(Notebook.self,from:JSONEncoder().encode(b))
+            var overnight = b
+            XCTAssertFalse(try overnight.begin(using:d,on:day(2),calendar:calendar).answerSeen)
+            let next = try b.begin(using:d,on:day(1),calendar:calendar)
+            XCTAssertEqual(next.answerSeen,exposed)
+            let response: Response = second.spelling ? .spelling("address") : .choice("address.place")
+            let row = try XCTUnwrap(b.finish(response,lesson:next,on:day(1),calendar:calendar).attempt)
+            XCTAssertEqual(row.independent,!exposed)
+            XCTAssertEqual(row.streak,exposed ? 0 : 2)
+            XCTAssertEqual(row.next,calendar.startOfDay(for:day(exposed ? 2 : 4)))
+        }
+    }
+
+    func testLegacyAnswerStillPracticeableAfterLastBookmarkIsRemoved() throws {
+        let d = try small()
+        var b = try sample(d)
+        let old = try b.question(for:"address.place",using:d,on:date,calendar:calendar)
+        let row = try b.submit(.choice("address.solve"),for:old,on:date,calendar:calendar)
+        XCTAssertNil(row.detail)
+        b.unmark(old.mark.source)
+        try b.configure(StudyPlan(mode:.exam),using:d.catalog)
+        for kind in Drill.allCases {
+            let pool = b.practiceItems(kind,using:d,on:date,calendar:calendar)
+            XCTAssertEqual(pool.map(\.id),["address.place"])
+            XCTAssertNil(pool.first?.source)
+            XCTAssertEqual(pool.first?.sense,old.mark.sense)
+        }
+        try b.configure(StudyPlan(mode:.exam,book:.advanced),using:d.catalog)
+        for kind in Drill.allCases {
+            XCTAssertTrue(b.practiceItems(kind,using:d,on:date,calendar:calendar).isEmpty)
+        }
+    }
+
+    func testChangedChoiceSnapshotFallsBackToSelfRating() throws {
+        var b = Notebook()
+        let v = try b.save(title:"",body:"My address changed.")
+        try b.confirm("address.place",at:v.sentences[0].select(in:v.id,from:1,to:1),using:small())
+        let changed = try Reading(data:Data(#"""
+        {"title":"Updated","version":"new","entries":[
+          {"id":"address.place","term":"address","part":"n.","meaning":"住址","clue":""},
+          {"id":"address.solve","term":"address","part":"v.","meaning":"处理","clue":""}
+        ],"examples":[{"id":"1","text":"My address changed.","surface":"address","occurrence":0,"sense":"address.place"}]}
+        """#.utf8))
+        let q = try b.begin(using:changed,on:date,calendar:calendar)
+        XCTAssertEqual(q.format,.recall)
+        XCTAssertTrue(q.options.isEmpty)
+        XCTAssertEqual(q.item.sense.meaning,"地址")
+    }
+
     func testSpellingHidesEveryMatchingWordWithoutChangingOriginal() throws {
         let d = try small()
         var b = Notebook()

@@ -192,6 +192,8 @@ struct MeaningPicker: View {
     @State private var personal = ""
     @State private var filledText = ""
     @State private var discard = false
+    @State private var replacement = ""
+    @State private var confirmReplacement = false
     @State private var manual = false
     @State private var error: String?
     @State private var removing = false
@@ -208,6 +210,14 @@ struct MeaningPicker: View {
         return options.first { $0.id == selected }?.meaning ?? ""
     }
     private func editMeaning(_ text: String) {
+        if unsavedEdit && personal != text {
+            replacement = text
+            confirmReplacement = true
+            return
+        }
+        fillMeaning(text)
+    }
+    private func fillMeaning(_ text: String) {
         if text != personal { filledText = text }
         personal = text
         manual = true
@@ -304,9 +314,15 @@ struct MeaningPicker: View {
                 }
             }
             .interactiveDismissDisabled(unsavedEdit)
+            .confirmationDialog("替换刚刚填写的本句义？",isPresented:$confirmReplacement,titleVisibility:.visible) {
+                Button("替换",role:.destructive) { fillMeaning(replacement) }
+                Button("保留已填写的内容",role:.cancel) { manual = true; typing = true }
+            } message: {
+                Text(replacement)
+            }
             .confirmationDialog("放弃刚刚填写的本句义？",isPresented:$discard,titleVisibility:.visible) {
                 Button("放弃填写",role:.destructive) { dismiss() }
-                Button("继续编辑",role:.cancel) { typing = true }
+                Button("继续编辑",role:.cancel) { manual = true; typing = true }
             }
             .onAppear { if selected == nil && !manual { selected = existing?.sense.id } }
             .confirmationDialog("移除此处收藏？其他出处会保留。", isPresented:$removing, titleVisibility:.visible) {

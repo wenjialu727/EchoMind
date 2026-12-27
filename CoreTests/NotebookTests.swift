@@ -92,8 +92,12 @@ final class NotebookTests: XCTestCase {
             try $0.confirm("money",at:a,using:d)
         }
         file = try NotebookFile(url:path)
+        try file.update { try $0.define("指望",at:b,using:d) }
+        XCTAssertEqual(file.book.at(b)?.sense.id,id)
         try file.update { try $0.define(" 指望 ",at:a,using:d) }
         XCTAssertEqual(file.book.at(a)?.sense.id,id)
+        XCTAssertEqual(file.book.cards.count,1)
+        XCTAssertEqual(file.book.cards.first?.sources.count,2)
         XCTAssertTrue(file.book.study?.paused.contains(id) == true)
         let plan = file.book.agenda(using:d.catalog,on:date)
         XCTAssertEqual(plan.learned,1)

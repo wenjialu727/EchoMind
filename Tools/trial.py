@@ -32,6 +32,29 @@ def send(child, command):
     return json.loads(line)
 
 
+def check_selections(child):
+    """Two tabs select identical text on different lines of the same revision."""
+    revision = send(child, dict(action="create", text="The bank opened. A river bank."))["revision"]["id"]
+    first = send(child, dict(action="select", revision=revision, line=0, first=1))
+    other = send(child, dict(action="select", revision=revision, line=1, first=2))
+    assert first["selectionID"] != other["selectionID"]
+    save = dict(action="save", revision=revision)
+    for wrong in (dict(choice="bank.finance"), dict(selectionID=first["selectionID"],choice="bank.finance"),
+                  dict(selectionID=first["selectionID"],meaning="金融机构")):
+        assert "error" in send(child, {**save, **wrong})
+    right = {**save, "selectionID":other["selectionID"], "choice":"bank.shore"}
+    saved = send(child, right)
+    assert not saved["lines"][0]["words"][1]["tagged"] and saved["lines"][1]["words"][2]["tagged"]
+    assert "error" in send(child, right)
+    again = send(child, dict(action="select", revision=revision, line=0, first=1))
+    assert "error" in send(child, {**save, "selectionID":first["selectionID"], "meaning":"过期"})
+    send(child, {**save, "selectionID":again["selectionID"], "meaning":"金融机构"})
+    cards = send(child, dict(action="reopen"))["cards"]
+    recorded = {(c["meaning"],s["line"]) for c in cards for s in c["sources"] if s["revision"]==revision}
+    assert recorded == {("金融机构","0"),("河岸","1")}, recorded
+    print("PASS: missing, stale and reused selection IDs rejected, valid saves reopened at exact positions.")
+
+
 def check(child):
     def exchange(action, **data):
         value = send(child, dict(action=action, **data))
@@ -42,10 +65,10 @@ def check(child):
     at = dict(revision=initial)
     first = exchange("select", **at, line=0, first=4)
     assert first["focus"][1] == "bank" and len(first["options"]) == 2
-    exchange("save", **at, choice="bank.shore")
+    exchange("save", **at, selectionID=first["selectionID"], choice="bank.shore")
     phrase = exchange("select", **at, line=1, first=1, last=2)
     assert phrase["focus"][1] == "take off" and len(phrase["options"]) == 3
-    saved = exchange("save", **at, choice="take-off.flight")
+    saved = exchange("save", **at, selectionID=phrase["selectionID"], choice="take-off.flight")
     assert saved["due"] == 2 and len(saved["cards"]) == 2
     changed = exchange("edit", **at, title="Airport", text="The flight was delayed.")
     assert changed["revision"]["number"] == 2
@@ -67,8 +90,9 @@ def check(child):
     assert "灯笼" in details["options"][0]["meaning"] and details["entries"][0]["sound"]
     assert details["context"]["start"] == 4 and details["context"]["term"] == "lantern"
     personal = exchange("create", text="The qzxvplorn flickered.")["revision"]["id"]
-    assert not exchange("select", revision=personal, line=0, first=1)["options"]
-    exchange("save", revision=personal, meaning="灯笼")
+    unknown = exchange("select", revision=personal, line=0, first=1)
+    assert not unknown["options"]
+    exchange("save", revision=personal, selectionID=unknown["selectionID"], meaning="灯笼")
     assert not exchange("review")["options"]
     assert exchange("reveal")["correct"] == "灯笼"
     assert not exchange("answer", remembered=False)["result"]["success"]
@@ -121,6 +145,7 @@ def check(child):
         failed = exchange("answer", text="incorrect")
         assert not failed["result"]["success"] and exchange("tomorrow")["due"] == 1
     print("PASS: steady and intensive intervals, overdue return, daily boundaries, caps, hint and mistake resets.")
+    check_selections(child)
     if "--coverage" in sys.argv:
         import csv
         with open(sys.argv[sys.argv.index("--coverage")+1], encoding="utf-8-sig") as f:

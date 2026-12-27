@@ -93,19 +93,45 @@ public struct StudyState: Codable, Equatable, Sendable {
     // A plan edit may replace the question. Help already used today still counts.
     var helpDay: Date?
     var assisted: Set<String>?
-    // Only an abandoned, already flipped card can become an objective test again today.
-    // Derive this from pending so that a card flipped by an older build is covered too.
+    // Keep the two sides separate: seeing the English prompt only helps a
+    // spelling test, and a spelling prompt gives away the target meaning.
     var revealedAt: [String:Date]?
+    var termShownAt: [String:Date]?
+    var glossShownAt: [String:Date]?
     public internal(set) var paused = Set<String>()
     public internal(set) var exercises: [Exercise] = []
     public init() {}
 
     mutating func discardPending() {
-        if let pending, pending.revealed {
+        guard let pending else { return }
+        if pending.revealed {
             if revealedAt == nil { revealedAt = [:] }
             revealedAt?[pending.item.id] = pending.date
+        } else if pending.format == .spelling {
+            if glossShownAt == nil { glossShownAt = [:] }
+            glossShownAt?[pending.item.id] = pending.date
+        } else {
+            if termShownAt == nil { termShownAt = [:] }
+            termShownAt?[pending.item.id] = pending.date
         }
-        pending = nil
+        self.pending = nil
+    }
+
+    mutating func answerWasVisible(for lesson: Lesson, calendar: Calendar) -> Bool {
+        func today(_ entries: [String:Date]?) -> [String:Date]? {
+            guard let entries else { return nil }
+            let current = entries.filter { calendar.isDate($0.value,inSameDayAs:lesson.date) }
+            return current.isEmpty ? nil : current
+        }
+        revealedAt = today(revealedAt)
+        termShownAt = today(termShownAt)
+        glossShownAt = today(glossShownAt)
+        let id = lesson.item.id
+        switch lesson.format {
+        case .spelling: return revealedAt?[id] != nil || termShownAt?[id] != nil
+        case .choice: return revealedAt?[id] != nil || glossShownAt?[id] != nil
+        case .recall, .introduction: return false
+        }
     }
 }
 

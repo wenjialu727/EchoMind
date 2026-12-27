@@ -226,7 +226,13 @@ async function act(b){
    if(innerWidth<741)$('side').scrollIntoView()
    return
  }
- if(a==='save'||a==='custom'){await send('save',a==='save'?{choice:db.options[i].id}:{meaning:$('meaning').value});read();$('hint').textContent='已保存到生词本';return}
+ if(a==='save'||a==='custom'){
+   const selectionID=db.selectionID
+   if(!selectionID)throw Error('选词已失效，请重新选择。')
+   const answer=a==='save'?{choice:db.options[i].id}:{meaning:$('meaning').value}
+   await send('save',{selectionID,...answer})
+   read();$('hint').textContent='已保存到生词本';return
+ }
  if(a==='source'){
    const s=db.cards[i].sources[j]
    await send('load',{revision:s.revision});read();$('line-'+s.line).innerHTML=quote(s.parts);$('line-'+s.line).scrollIntoView({block:'center'});$('side').innerHTML=card('<h2>收藏时的出处</h2>'+quote(s.parts)+btn('book','返回生词本'));return

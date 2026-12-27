@@ -182,7 +182,7 @@ elif [ "$phase" = test ]; then
   for test_name in testExampleRound testLargerTextAndUndo testBundledReading testFourMeaningsAndReturn \
     testLearningJourney testImportPhoto testImportText testDailyStudy testListenAndReturn testLecturePages \
     testBlankPDFPreservesEditor testInvalidAudioAndSilence testHalfSecondBoundaryUsesTimestampPrecision \
-    testGiveUpAndContinue testSpellingPreviewAndRevealFollowThePendingSenseOnly \
+    testGiveUpAndContinue testTwoPersonalMeanings testSpellingPreviewAndRevealFollowThePendingSenseOnly \
     testPracticePagesRespectCurrentPoolAndFormalHistory testSnapshotConflictFailsBeforeReplacingReadableBytes; do
     grep -q "$test_name.*passed" "$out/tests.log" || { echo "No passing result for $test_name" >&2; exit 1; }
   done

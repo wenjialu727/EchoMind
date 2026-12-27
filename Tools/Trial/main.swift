@@ -6,7 +6,7 @@ struct Input: Decodable {
     let revision, title, text, choice, meaning: String?
     let line, first, last: Int?
     let remembered: Bool?
-    let raw, kind, lessonID: String?
+    let raw, kind, lessonID, selectionID: String?
     let plan: StudyPlan?
     let pages: [String]?
     let count: Int?
@@ -17,7 +17,7 @@ struct Trial {
     let dictionary: Reading
     let path = URL(fileURLWithPath:"/tmp/local-learning.json")
     var file: NotebookFile
-    var source: SourceAnchor?
+    var selection: (id: String, source: SourceAnchor)?
     var question: Lesson?
     var exercises: [StudyItem] = []
     var exerciseBatch: PracticeBatch?
@@ -113,7 +113,7 @@ struct Trial {
             question = nil
             exercises = []
             exerciseBatch = nil
-            source = nil
+            selection = nil
         case "create","edit":
             if cmd.action == "edit" && current == nil { throw StudyError.stale }
             current = try file.update { book in
@@ -129,13 +129,16 @@ struct Trial {
                 }
                 return try book.save(title:cmd.title ?? "", body:cmd.text ?? "", editing:cmd.action == "edit" ? current : nil)
             }
-            source = nil
+            selection = nil
         case "select":
             guard let v = current, let line = cmd.line, let first = cmd.first else { throw StudyError.stale }
             let lines = v.sentences
             guard lines.indices.contains(line) else { throw StudyError.stale }
             let anchor = try lines[line].select(in:v.id,from:first,to:cmd.last ?? first)
-            source = anchor
+            // Browser tabs share this worker. A revision may contain the same word twice.
+            let token = UUID().uuidString
+            selection = (token, anchor)
+            response["selectionID"] = token
             response["focus"] = try fragments(anchor)
             response["context"] = try encode(ContextRequest(anchor))
             response["entries"] = dict.lexicon?.entries(anchor.selected).map {
@@ -145,12 +148,14 @@ struct Trial {
             } ?? []
             response["options"] = try encode(file.book.candidates(anchor.selected,using:dict))
         case "save":
-            guard let span = source, span.revision == current?.id else { throw StudyError.stale }
+            guard let active = selection, active.id == cmd.selectionID,
+                  active.source.revision == current?.id else { throw StudyError.stale }
+            let span = active.source
             try file.update {
                 if let id = cmd.choice { try $0.confirm(id,at:span,using:dict) }
                 else { try $0.define(cmd.meaning ?? "",at:span,using:dict) }
             }
-            source = nil
+            selection = nil
         case "review":
             exercises = []
             exerciseBatch = nil
