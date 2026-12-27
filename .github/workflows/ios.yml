@@ -3,10 +3,15 @@ on:
   workflow_dispatch:
     inputs:
       host:
-        description: Optional standard macOS image for both layouts
+        description: Standard macOS image
         type: choice
         options: [macos-15, macos-26, macos-15-intel]
         default: macos-15
+      layout:
+        description: Run one layout for a focused retry, or both for acceptance
+        type: choice
+        options: [both, regular, compact]
+        default: both
   push:
     branches: [main]
     paths: ["Core/**", "CoreTests/**", "App/**", "Resources/**", "AppTests/**", "UITests/**", "Tools/ios.sh", "Tools/narration.txt", "Tools/simulator_model.sh", "Tools/build_lexicon.py", "Tools/prepare_speech.py", "Tools/Usage.tsv", "Server/bridge.py", "project.yml", "Package.swift", ".github/workflows/ios.yml"]
@@ -23,7 +28,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        layout: [regular, compact]
+        layout: ${{ fromJSON(inputs.layout == 'compact' && '["compact"]' || inputs.layout == 'regular' && '["regular"]' || '["regular","compact"]') }}
     env:
       LAYOUT: ${{ matrix.layout }}
     steps:
