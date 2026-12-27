@@ -83,6 +83,7 @@ struct StudyPlayer: View {
             Highlight(source:source).cardSurface().accessibilityIdentifier("study.source")
             if let revision = session.book.revision(source.revision), revision.origin == .audio {
                 SourceMedia(revision:revision,blocked:original)
+                    .accessibilityHidden(original)
             }
         } else if let example = lesson.example(in:session.dictionary) {
             VStack(alignment:.leading,spacing:9) {

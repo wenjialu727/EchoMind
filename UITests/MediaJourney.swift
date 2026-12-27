@@ -79,6 +79,7 @@ final class MediaJourney: XCTestCase {
         slider.adjust(toNormalizedSliderPosition:0.35)
         tap("audio.b")
         check("audio.loop","片段")
+        let selectedRange = app.staticTexts["audio.loop"].label
         capture("63-segment")
         tap("audio.remember")
         check("audio.status","已记住")
@@ -93,16 +94,19 @@ final class MediaJourney: XCTestCase {
         XCTAssertTrue(review.waitForExistence(timeout:24))
         review.tap()
         tap("review.start")
-        check("audio.loop","片段")
+        check("audio.loop",selectedRange)
         capture("65-hear-again")
         tap("choice.bank.shore")
         check("quiz.meaning","河岸")
         tap("quiz.origin")
         check("original.version","V2")
-        check("audio.loop","片段")
-        tap("audio.play")
+        check("originAudio.loop",selectedRange)
+        tap("originAudio.play")
+        let sourceClock = app.staticTexts["originAudio.clock"]
+        let playing = XCTNSPredicateExpectation(predicate:NSPredicate(format:"exists == true AND NOT (label BEGINSWITH '0:00')"),object:sourceClock)
+        XCTAssertEqual(XCTWaiter.wait(for:[playing],timeout:12),.completed)
         capture("66-source")
-        tap("audio.play")
+        tap("originAudio.play")
         print("PROBE MEDIA decoded audio, local recognition, correction, A-B selection, relaunch, review and source playback")
     }
 

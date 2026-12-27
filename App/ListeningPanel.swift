@@ -64,6 +64,7 @@ struct ListeningPanel: View {
     var file: URL?
     var remember: ((ListeningRange?) throws -> Void)?
     var blocked = false
+    var controlID = "audio"
     @StateObject private var engine = ListeningPlayer()
     @Environment(\.scenePhase) private var phase
     @State private var expanded = false
@@ -78,36 +79,36 @@ struct ListeningPanel: View {
             HStack(spacing:11) {
                 Button { if engine.playing { engine.pause() } else { engine.start() } } label: {
                     Image(systemName:engine.playing ? "pause.circle.fill" : "play.circle.fill").font(.system(size:37))
-                }.accessibilityIdentifier("audio.play").accessibilityLabel(engine.playing ? "暂停" : "播放")
+                }.accessibilityIdentifier(controlID+".play").accessibilityLabel(engine.playing ? "暂停" : "播放")
                 Button { engine.seek(max(engine.loop?.start ?? 0,engine.position-5)) } label: {
                     Image(systemName:"gobackward.5").font(.title3).frame(width:32,height:38)
-                }.accessibilityLabel("回退五秒").accessibilityIdentifier("audio.back")
+                }.accessibilityLabel("回退五秒").accessibilityIdentifier(controlID+".back")
                 Text(clock(engine.position)+" / "+clock(track.duration))
                     .font(.caption.monospacedDigit()).minimumScaleFactor(0.8).lineLimit(1)
-                    .accessibilityIdentifier("audio.clock")
+                    .accessibilityIdentifier(controlID+".clock")
                 Spacer(minLength:1)
                 Menu {
                     ForEach([Float(0.75),1,1.25,1.5],id:\.self) { speed in
                         Button(String(format:"%g×",speed)) { engine.rate = speed }
                     }
                 } label: { Text(String(format:"%g×",engine.rate)).font(.subheadline.bold()) }
-                    .accessibilityIdentifier("audio.speed")
+                    .accessibilityIdentifier(controlID+".speed")
                 if remember != nil {
                     Button { expanded.toggle() } label: {
                         Image(systemName:"repeat").font(.headline).frame(width:34,height:36)
                             .background(Color.accentColor.opacity(expanded ? 0.2 : 0.06),in:Circle())
-                    }.accessibilityLabel("设置循环片段").accessibilityIdentifier("audio.range")
+                    }.accessibilityLabel("设置循环片段").accessibilityIdentifier(controlID+".range")
                 }
             }
             Slider(value:$engine.position,in:0...track.duration,onEditingChanged:engine.scrub)
-                .accessibilityLabel("播放位置").accessibilityIdentifier("audio.slider")
+                .accessibilityLabel("播放位置").accessibilityIdentifier(controlID+".slider")
             if let range = engine.loop {
                 HStack {
                     Label("片段 \(clock(range.start)) – \(clock(range.end))",systemImage:"repeat")
-                        .accessibilityIdentifier("audio.loop")
+                        .accessibilityIdentifier(controlID+".loop")
                     Spacer()
                     Button("听全文") { engine.loop = nil; point = nil; message = nil; engine.seek(0) }
-                        .accessibilityIdentifier("audio.all")
+                        .accessibilityIdentifier(controlID+".all")
                 }.font(.footnote.bold())
             }
             if expanded, let remember {
@@ -116,7 +117,7 @@ struct ListeningPanel: View {
                         point = engine.position
                         engine.loop = nil
                         message = "起点 \(clock(engine.position)) · 移动进度条再设终点"
-                    }.accessibilityIdentifier("audio.a")
+                    }.accessibilityIdentifier(controlID+".a")
                     Button("设终点") {
                         do {
                             let range = try ListeningRange(start:point ?? 0,end:engine.position,duration:track.duration)
@@ -124,7 +125,7 @@ struct ListeningPanel: View {
                             engine.seek(range.start)
                             message = "已选片段，点播放循环试听"
                         } catch { message = error.localizedDescription }
-                    }.disabled(point == nil).accessibilityIdentifier("audio.b")
+                    }.disabled(point == nil).accessibilityIdentifier(controlID+".b")
                     Spacer(minLength:2)
                     Button(engine.loop == nil ? "清除记录" : "记住片段") {
                         do {
@@ -134,10 +135,10 @@ struct ListeningPanel: View {
                             point = nil
                         } catch { message = error.localizedDescription }
                     }.disabled(engine.loop == nil && track.segment == nil)
-                        .accessibilityIdentifier("audio.remember")
+                        .accessibilityIdentifier(controlID+".remember")
                 }.buttonStyle(.bordered).font(.footnote.bold())
             }
-            if let message { Text(message).font(.footnote).accessibilityIdentifier("audio.status") }
+            if let message { Text(message).font(.footnote).accessibilityIdentifier(controlID+".status") }
             else if expanded { Text("用进度条设置起点和终点。每份材料可记住一个片段。").font(.footnote).foregroundStyle(.secondary) }
             if let failure = engine.failure { Text(failure).font(.footnote).foregroundStyle(.secondary) }
         }.padding(14).background(Color(uiColor:.secondarySystemGroupedBackground),in:RoundedRectangle(cornerRadius:16))
@@ -167,6 +168,7 @@ struct SourceMedia: View {
     let revision: Revision
     var editable = false
     var blocked = false
+    var controlID = "audio"
     @EnvironmentObject private var session: StudySession
     var body: some View {
         if let media = session.book.media?[revision.document] {
@@ -176,7 +178,7 @@ struct SourceMedia: View {
                     .font(.footnote.bold()).foregroundStyle(.secondary).accessibilityIdentifier("pdf.source")
             case .audio(let track):
                 ListeningPanel(track:track,file:session.audioURL(revision.document,suffix:track.suffix),
-                               remember:editable ? save : nil,blocked:blocked)
+                               remember:editable ? save : nil,blocked:blocked,controlID:controlID)
             }
         }
     }
