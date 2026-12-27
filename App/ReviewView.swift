@@ -1,12 +1,6 @@
 import SwiftUI
 import EchoCore
 
-struct StudyRound: Identifiable {
-    let first: Lesson
-    let tail: [StudyItem]
-    var id: String { first.id }
-}
-
 struct ReviewView: View {
     @EnvironmentObject private var session: StudySession
     @Environment(\.scenePhase) private var phase
