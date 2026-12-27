@@ -14,6 +14,7 @@ struct DocumentView: View {
     @State private var rangeMode = false
     @State private var start: (Int, Int)?
     @State private var selection: ChosenSpan?
+    @State private var translating: Sentence?
     @State private var error: String?
     @State private var notice: String?
 
@@ -49,6 +50,7 @@ struct DocumentView: View {
             }
         }
         .sheet(item:$previous) { v in OriginalView(revision:v,focus:nil) }
+        .sheet(item:$translating) { line in TranslationSheet(sentence:line) }
         .sheet(item:$selection) { choice in
             MeaningPicker(source:choice.source) { notice = $0 }
         }
@@ -100,6 +102,11 @@ struct DocumentView: View {
                 Spacer()
                 if !marks.isEmpty {
                     Label("\(marks.count)",systemImage:"bookmark.fill").font(.caption).foregroundStyle(.tint)
+                }
+                if !rangeMode && !line.words.isEmpty {
+                    Button { translating = line } label: {
+                        Label("译句",systemImage:"character.bubble").font(.caption.bold()).frame(minHeight:28)
+                    }.accessibilityIdentifier("translate.\(line.id)")
                 }
             }
             if line.words.isEmpty { Text(line.text) }
@@ -190,10 +197,20 @@ struct MeaningPicker: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment:.leading, spacing:17) {
-                    Text(source.selected).font(.system(.largeTitle,design:.serif,weight:.bold))
+                VStack(alignment:.leading, spacing:13) {
+                    VStack(alignment:.leading,spacing:4) {
+                        Text(source.selected).font(.system(.largeTitle,design:.serif,weight:.bold))
+                        DictionaryNote(term:source.selected)
+                    }
                     Highlight(source:source)
-                    Text(options.isEmpty ? "本地精简词表暂未收录" : "选出在这句话里的含义")
+                    ContextPanel(input:ContextRequest(source),options:options) { reply in
+                        if let id = reply.choice {
+                            selected = id; manual = false; typing = false
+                        } else {
+                            personal = reply.gloss ?? ""; manual = true; typing = true
+                        }
+                    }.id(source)
+                    Text(options.isEmpty ? "离线词典暂未收录" : "选出在这句话里的含义")
                         .font(.headline)
                     ForEach(options) { sense in
                         Button {
@@ -216,7 +233,8 @@ struct MeaningPicker: View {
                         Button("都不合适，自己填写") { manual = true; typing = true }
                             .accessibilityIdentifier("sense.manual")
                     }
-                    Text("候选来自本地精简词表和已保存的个人释义。仅保存你确认的意思。")
+                    WordDetails(term:source.selected,senses:options)
+                    Text("候选来自精编词条、ECDICT 或你保存的释义。仅收藏你确认的意思。")
                         .font(.footnote).foregroundStyle(.secondary)
                     if existing != nil {
                         Button("移除此处收藏",role:.destructive) { removing = true }
@@ -231,7 +249,9 @@ struct MeaningPicker: View {
             }
             .background(Color(uiColor:.systemGroupedBackground))
             .navigationTitle("确认词义").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement:.cancellationAction) { Button("取消") { dismiss() } } }
+            .toolbar { ToolbarItem(placement:.cancellationAction) {
+                Button("取消") { dismiss() }.accessibilityIdentifier("sense.cancel")
+            } }
             .onAppear { selected = existing?.sense.id }
             .confirmationDialog("移除此处收藏？其他出处会保留。", isPresented:$removing, titleVisibility:.visible) {
                 Button("移除",role:.destructive) {

@@ -9,7 +9,7 @@ def main():
     if not shutil.which('docker'):
         sys.exit("Docker is required on Windows. On macOS use swift test.")
     cmd=['docker','run','--rm','--network','none','--pull=never','--tmpfs','/tmp:exec','-e','HOME=/tmp','-w','/work']
-    for rel in ['Package.swift','Core','CoreTests','App','AppTests','UITests','Tools/Probe','Resources/Starter.json']:
+    for rel in ['Package.swift','Core','CoreTests','App','AppTests','UITests','Tools/Probe','Resources']:
         if (ROOT/rel).exists():
             cmd+=['--mount','type=bind,src='+str(ROOT/rel)+',dst=/work/'+rel+',readonly']
     cmd += ['swift:6.1.2-noble','bash','-ec',

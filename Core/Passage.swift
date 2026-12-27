@@ -100,6 +100,7 @@ public struct Revision: Identifiable, Codable, Equatable, Sendable {
     public let title: String
     public let body: String
     public let created: Date
+    public let origin: ImportKind?
     public var sentences: [Sentence] { Sentence.split(body) }
 
     public func resolves(_ source: SourceAnchor) -> Bool {

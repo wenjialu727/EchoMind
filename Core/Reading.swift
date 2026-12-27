@@ -89,6 +89,7 @@ public struct Reading: Sendable {
     public let lines: [Line]
     public let terms: [String]
     private let index: [String: [Sense]]
+    public let lexicon: Lexicon?
 
     public static func normalize(_ term: String) -> String {
         term.precomposedStringWithCanonicalMapping
@@ -96,9 +97,25 @@ public struct Reading: Sendable {
             .lowercased().split(whereSeparator: \.isWhitespace).joined(separator: " ")
     }
 
-    public func lookup(_ term: String) -> [Sense] { index[Self.normalize(term)] ?? [] }
+    public func lookup(_ term: String) -> [Sense] {
+        let key = Self.normalize(term)
+        if let original = index[key] { return original }
+        guard let lexicon else { return [] }
+        var result = [Sense]()
+        for entry in lexicon.entries(key) {
+            if let originals = index[entry.word] {
+                result += originals.map { Sense(id:"form.\(key).\($0.id)",term:key,part:$0.part,
+                                                meaning:$0.meaning,clue:$0.clue) }
+            } else {
+                result += entry.senses(for:key)
+            }
+        }
+        var seen = Set<String>()
+        return result.filter { seen.insert($0.meaning).inserted }
+    }
 
-    public init(data: Data, supplement: Data? = nil) throws {
+    public init(data: Data, supplement: Data? = nil, lexicon: Lexicon? = nil) throws {
+        self.lexicon = lexicon
         let input = try JSONDecoder().decode(Input.self, from: data)
         let extra = try supplement.map { try JSONDecoder().decode([Sense].self, from: $0) } ?? []
         guard !input.examples.isEmpty, !input.entries.isEmpty,

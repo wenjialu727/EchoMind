@@ -48,7 +48,9 @@ struct VocabularyView: View {
                 Spacer()
                 Text("\(card.sources.count) 处").font(.caption.bold()).foregroundStyle(.secondary)
             }
+            DictionaryNote(term:card.sense.term)
             Text(card.sense.part + "  " + card.sense.meaning).font(.headline).foregroundStyle(.tint)
+            WordDetails(term:card.sense.term,senses:session.dictionary.lookup(card.sense.term))
             ForEach(Array(card.sources.enumerated()),id:\.element) { index, source in
                 if let v = session.book.revision(source.revision) {
                     Divider()
@@ -72,6 +74,8 @@ struct VocabularyView: View {
 struct OriginalView: View {
     let revision: Revision
     let focus: SourceAnchor?
+    @State private var photo: CGImage?
+    @State private var unavailable = false
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var session: StudySession
 
@@ -83,6 +87,15 @@ struct OriginalView: View {
                 ScrollView {
                     VStack(alignment:.leading,spacing:20) {
                         Text(revision.title).font(.title2.bold())
+                        if revision.origin == .image {
+                            DisclosureGroup("对照原图") {
+                                if let photo {
+                                    Image(decorative:photo,scale:1).resizable().scaledToFit()
+                                } else if unavailable {
+                                    Text("原图不可用，识别文字已保留。").font(.caption)
+                                } else { ProgressView() }
+                            }.accessibilityIdentifier("original.photo")
+                        }
                         ForEach(revision.sentences) { line in
                             VStack(alignment:.leading,spacing:7) {
                                 Text(String(format:"%02d",line.id+1)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
@@ -107,6 +120,10 @@ struct OriginalView: View {
                     }.padding().frame(maxWidth:.infinity,alignment:.leading).background(.bar)
                 }
                 .task {
+                    if revision.origin == .image, let url = session.pictureURL(revision.document) {
+                        photo = await Task.detached { try? Scan(Data(contentsOf:url)).pixels }.value
+                        unavailable = photo == nil
+                    }
                     if anchored, let focus, let number = Int(focus.sentence) {
                         await Task.yield()
                         reader.scrollTo(number,anchor:.center)

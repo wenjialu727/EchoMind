@@ -1,0 +1,198 @@
+import SwiftUI
+import EchoCore
+import Translation
+
+struct LanguageSettings: View {
+    @EnvironmentObject private var session: StudySession
+    @Environment(\.dismiss) private var dismiss
+    @AppStorage("context.origin") private var address = ContextClient.local
+    @State private var field = ""
+    @State private var error: String?
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("语境与翻译") {
+                    Text("点「AI 语境」才会发送所选表达、位置和所在的一句。句译只发送当前句。图片、全文、生词本和个人释义不会随请求发送。")
+                    TextField("服务地址",text:$field).keyboardType(.URL).textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    Button("使用模拟器所在 Mac 的服务") { field = ContextClient.local }
+                    Text("默认连接本机语言服务。真机需配置可信的 HTTPS 服务，服务端可能将该句交给模型提供方。请勿在这里输入密钥。离线时可手选词义。")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+                Section("离线词典") {
+                    if let lex = session.dictionary.lexicon {
+                        Text("\(lex.count) 个检索键 · 含变形词和短语")
+                    } else {
+                        Text("仅精编词条可用，请重新生成词典资源。")
+                    }
+                    Text("精编义项和示范例句由 EchoMind 提供。其余词条基于 ECDICT 筛选，含音标、分行释义和词形信息，部分字段可能缺失。cliché 和 résumé 释义为补写。")
+                    Link("ECDICT · 39cfb96",destination:URL(string:"https://github.com/skywind3000/ECDICT/tree/39cfb9672c0906b63569e0453c2e6abfb9ab182a")!)
+                    if let url = Bundle.main.url(forResource:"ECDICT-LICENSE",withExtension:"txt"),
+                       let license = try? String(contentsOf:url,encoding:.utf8) {
+                        DisclosureGroup("MIT 许可声明") { Text(license).font(.caption) }
+                    }
+                }
+            }.navigationTitle("语言与词典").navigationBarTitleDisplayMode(.inline)
+                .onAppear { field = address }
+                .toolbar {
+                    ToolbarItem(placement:.cancellationAction) { Button("取消") { dismiss() } }
+                    ToolbarItem(placement:.confirmationAction) {
+                        Button("完成") {
+                            let clean = field.trimmingCharacters(in:.whitespacesAndNewlines)
+                            do {
+                                _ = try ContextClient.endpoint(clean)
+                                address = clean
+                                dismiss()
+                            } catch { self.error = error.localizedDescription }
+                        }
+                    }
+                }.problem($error)
+        }
+    }
+}
+
+struct DictionaryNote: View {
+    let term: String
+    @EnvironmentObject private var session: StudySession
+
+    var body: some View {
+        let entries = session.dictionary.lexicon?.entries(term) ?? []
+        if !entries.isEmpty {
+            let exact = entries.first { $0.word == Reading.normalize(term) }
+            let roots = entries.filter { $0.word != Reading.normalize(term) }.map(\.word)
+            let sound = (exact ?? entries.first)?.phonetic ?? ""
+            let labels = [sound.isEmpty ? "" : "/\(sound)/", roots.isEmpty ? "" : "原形 " + roots.joined(separator:" / ")]
+            if labels.contains(where:{ !$0.isEmpty }) {
+                Text(labels.filter { !$0.isEmpty }.joined(separator:"   ·   ")).font(.subheadline)
+                    .foregroundStyle(.secondary).accessibilityIdentifier("dict.note")
+            }
+        }
+    }
+}
+
+struct WordDetails: View {
+    let term: String
+    let senses: [Sense]
+    @EnvironmentObject private var session: StudySession
+
+    var body: some View {
+        let entries = session.dictionary.lexicon?.entries(term) ?? []
+        let examples = senses.compactMap { sense -> String? in
+            if let sample = session.sample.lines.first(where:{ $0.sense.id == sense.id }) { return sample.anchor.snapshot }
+            return sense.clue.hasSuffix(".") ? sense.clue : nil
+        }
+        if !entries.isEmpty || !examples.isEmpty {
+            DisclosureGroup("词典详情与例句") {
+                VStack(alignment:.leading,spacing:8) {
+                    ForEach(entries,id:\.word) { item in
+                        Text([item.word,item.phonetic.isEmpty ? "" : "/\(item.phonetic)/"].joined(separator:"  ")).bold()
+                        ForEach(Array(item.glosses.enumerated()),id:\.offset) { _, line in Text(line) }
+                        Text(["résumé","cliché"].contains(item.word) ? "EchoMind 补写" : "ECDICT")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    if !examples.isEmpty {
+                        Divider()
+                        Text("示范例句").bold()
+                        ForEach(examples,id:\.self) { Text($0) }
+                    }
+                }.frame(maxWidth:.infinity,alignment:.leading).padding(.top,8)
+            }.font(.subheadline)
+        }
+    }
+}
+
+struct ContextPanel: View {
+    let input: ContextRequest
+    let options: [Sense]
+    let apply: (ContextReply) -> Void
+    @AppStorage("context.origin") private var address = ContextClient.local
+    @State private var reply: ContextReply?
+    @State private var failure: String?
+    @State private var requestID: UUID?
+    @State private var settings = false
+    @State private var systemTranslation = false
+
+    var body: some View {
+        VStack(alignment:.leading,spacing:9) {
+            HStack(spacing:10) {
+                if requestID != nil {
+                    ProgressView().controlSize(.small)
+                    Button("取消请求") { requestID = nil }.accessibilityIdentifier("context.stop")
+                } else {
+                    Button {
+                        failure = nil
+                        reply = nil
+                        requestID = UUID()
+                    } label: {
+                        Label(input.term == nil ? "AI 句译" : "AI 语境",systemImage:"sparkles")
+                    }.accessibilityIdentifier("context.ask")
+                    if #available(iOS 17.4, *) {
+                        Button("系统翻译") { systemTranslation = true }
+                            .translationPresentation(isPresented:$systemTranslation,text:input.term ?? input.sentence)
+                    }
+                }
+                Spacer()
+                Button { settings = true } label: {
+                    Image(systemName:"slider.horizontal.3").frame(minWidth:30,minHeight:32)
+                }.accessibilityLabel("语言服务设置")
+            }.font(.subheadline.bold())
+            if let reply {
+                VStack(alignment:.leading,spacing:8) {
+                    Text(reply.model + "  ·  " + (reply.status == "uncertain" ? "语境不足，请手选" : "AI 建议，仅供参考"))
+                        .font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                    if let gloss = reply.gloss { Text(gloss).font(.headline).foregroundStyle(.tint) }
+                    if let reason = reply.reason { Text(reason).font(.subheadline) }
+                    if let translation = reply.translation {
+                        Text(translation).font(.body).accessibilityIdentifier("context.translation")
+                    }
+                    if let gloss = reply.gloss {
+                        let matching = options.first { $0.id == reply.choice }
+                        Button(matching == nil ? "填入「\(gloss)」后编辑" : "选中「\(matching?.meaning ?? "")」") {
+                            apply(reply)
+                        }.font(.subheadline.bold()).accessibilityIdentifier("context.apply")
+                    }
+                }.cardSurface()
+            } else if let failure {
+                Text(failure).font(.footnote).foregroundStyle(.secondary).accessibilityIdentifier("context.failed")
+            } else if requestID == nil {
+                Text("AI 仅发送本句\(input.term == nil ? "" : "与选词")至 \(URL(string:address)?.host ?? "语言服务")")
+                    .lineLimit(2).font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .sheet(isPresented:$settings) { LanguageSettings() }
+        .onChange(of:address) { _, _ in requestID = nil; reply = nil; failure = nil }
+        .onDisappear { requestID = nil }
+        .task(id:requestID) {
+            guard let token = requestID else { return }
+            do {
+                let result = try await ContextClient.fetch(input,address:address,allowed:Set(options.map(\.id)))
+                guard !Task.isCancelled, requestID == token else { return }
+                reply = result
+            } catch {
+                guard !Task.isCancelled, requestID == token else { return }
+                failure = error.localizedDescription
+            }
+            requestID = nil
+        }
+    }
+}
+
+struct TranslationSheet: View {
+    let sentence: Sentence
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment:.leading,spacing:18) {
+                    Text(sentence.text).font(.system(.title2,design:.serif)).lineSpacing(5)
+                    ContextPanel(input:ContextRequest(sentence:sentence.text),options:[]) { _ in }
+                }.padding(20)
+            }.background(Color(uiColor:.systemGroupedBackground))
+                .navigationTitle("句子翻译").navigationBarTitleDisplayMode(.inline)
+                .toolbar { ToolbarItem(placement:.confirmationAction) {
+                    Button("完成") { dismiss() }.accessibilityIdentifier("translation.done")
+                } }
+        }.presentationDetents([.medium,.large])
+    }
+}

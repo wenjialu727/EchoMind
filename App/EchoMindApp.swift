@@ -13,6 +13,29 @@ final class StudySession: ObservableObject {
     @Published private var file: NotebookFile
     var book: Notebook { file.book }
 
+    func pictureURL(_ document: String) -> URL? {
+        guard UUID(uuidString:document) != nil else { return nil }
+        return file.url.deletingLastPathComponent().appendingPathComponent(document + ".image")
+    }
+
+    func store(_ draft: ImportDraft, title: String, corrected: String) async throws -> Revision {
+        let document = UUID().uuidString
+        let url = pictureURL(document)
+        if let bytes = draft.photo, let url {
+            try await Task.detached(priority:.userInitiated) {
+                try bytes.write(to:url,options:[.atomic,.completeFileProtection])
+            }.value
+        }
+        do {
+            return try change {
+                try $0.imported(title:title,raw:draft.raw,corrected:corrected,kind:draft.kind,document:document)
+            }
+        } catch {
+            if let url, draft.photo != nil { try? FileManager.default.removeItem(at:url) }
+            throw error
+        }
+    }
+
     init(sample: Reading, dictionary: Reading, file: NotebookFile) {
         self.sample = sample
         self.dictionary = dictionary
@@ -39,7 +62,8 @@ final class StudySession: ObservableObject {
         let base = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
                                                 appropriateFor: nil, create: true)
         let bytes = try resource("Starter")
-        return try (Reading(data: bytes), Reading(data: bytes, supplement: resource("Learning")),
+        let dictionary = Bundle.main.url(forResource:"English",withExtension:"elex").flatMap { try? Lexicon(url:$0) }
+        return try (Reading(data: bytes), Reading(data: bytes, supplement: resource("Learning"),lexicon:dictionary),
                     NotebookFile(url: base.appendingPathComponent(fileName)))
     }
 }

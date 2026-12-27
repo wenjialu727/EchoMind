@@ -9,6 +9,7 @@ fi
 export LAYOUT=${LAYOUT:-regular}
 if [ "$phase" = prepare ]; then
   mkdir -p build
+  python3 Tools/build_lexicon.py | tee build/lexicon.txt
   git rev-parse HEAD > build/revision.txt
   xcodebuild -version | tee -a build/revision.txt
   curl --fail --location --silent --show-error --retry 2 --max-time 60 \
@@ -70,6 +71,17 @@ elif [ "$phase" = test ]; then
     echo 'Clipboard staging unavailable, the input test can type the same two sentences.'
   fi
   echo 'Starting XCTest'
+  if [ "$LAYOUT" = regular ] && [ "${GITHUB_ACTIONS:-}" = true ]; then
+    if ! bash Tools/simulator_model.sh; then
+      echo 'PROBE LOCAL MODEL unavailable; the UI will check offline handling.'
+    fi
+    stop_model() {
+      for name in bridge model; do
+        if [ -f "build/$name.pid" ]; then kill "$(cat "build/$name.pid")" 2>/dev/null || true; fi
+      done
+    }
+    trap stop_model EXIT
+  fi
   run_tests() {
     xcodebuild test-without-building "${args[@]}" -parallel-testing-enabled NO \
       -resultBundlePath build/Tests.xcresult 2>&1 | tee build/tests.log
@@ -85,6 +97,8 @@ elif [ "$phase" = test ]; then
   grep -q 'testBundledReading.*passed' build/tests.log
   grep -q 'testFourMeaningsAndReturn.*passed' build/tests.log
   grep -q 'testLearningJourney.*passed' build/tests.log
+  grep -q 'testImportPhoto.*passed' build/tests.log
+  grep -q 'testImportText.*passed' build/tests.log
   if grep -q 'No symbol named' build/tests.log; then exit 1; fi
 elif [ "$phase" = release ]; then
   if [ "$LAYOUT" != regular ]; then exit 0; fi

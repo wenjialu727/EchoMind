@@ -70,17 +70,18 @@ public struct Notebook: Codable, Equatable, Sendable {
 
     @discardableResult
     public mutating func save(title: String, body: String, editing original: Revision? = nil,
-                              now: Date = Date()) throws -> Revision {
-        guard body.count <= 20_000 else { throw StudyError.tooLong }
-        guard body.range(of: #"\p{Latin}"#, options: .regularExpression) != nil else { throw StudyError.empty }
+                              now: Date = Date(), origin: ImportKind? = nil, document: String = UUID().uuidString) throws -> Revision {
+        if original == nil && versions.contains(where:{ $0.document == document }) { throw StudyError.stale }
+        _ = try TextImport.validate(body)
         let input = title.trimmingCharacters(in: .whitespacesAndNewlines)
         let name = input.isEmpty ? Self.suggestedTitle(body) : input
         if let base = original {
             guard versions.last(where: { $0.document == base.document }) == base else { throw StudyError.stale }
             guard name != base.title || !base.body.utf8.elementsEqual(body.utf8) else { throw StudyError.noChange }
         }
-        let new = Revision(id: UUID().uuidString, document: original?.document ?? UUID().uuidString,
-                           number: (original?.number ?? 0) + 1, title: name, body: body, created: now)
+        let new = Revision(id: UUID().uuidString, document: original?.document ?? document,
+                           number: (original?.number ?? 0) + 1, title: name, body: body, created: now,
+                           origin:original?.origin ?? origin)
         versions.append(new)
         return new
     }
@@ -151,7 +152,9 @@ public struct Notebook: Codable, Equatable, Sendable {
         guard let card = due(on: date, calendar: calendar).first(where: { $0.id == id }),
               let source = card.sources.first else { throw StudyError.recorded }
         let options = dictionary.lookup(card.sense.term)
-        let qualified = options.contains(where: { $0.id == id }) && options.count > 1
+        // Dictionary glosses may overlap. Only use authored, distinct distractors in quizzes.
+        let qualified = options.allSatisfy { !$0.id.hasPrefix("dict.") }
+            && options.contains(where: { $0.id == id }) && options.count > 1
             && Set(options.map(\.meaning)).count == options.count
         return Question(mark: Mark(source: source, sense: card.sense), choices: qualified ? options.shuffled() : [])
     }

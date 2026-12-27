@@ -9,7 +9,7 @@ on:
         default: macos-15
   push:
     branches: [main]
-    paths: ["Core/**", "CoreTests/**", "App/**", "Resources/**", "AppTests/**", "UITests/**", "Tools/ios.sh", "Tools/narration.txt", "project.yml", "Package.swift", ".github/workflows/ios.yml"]
+    paths: ["Core/**", "CoreTests/**", "App/**", "Resources/**", "AppTests/**", "UITests/**", "Tools/ios.sh", "Tools/narration.txt", "Tools/simulator_model.sh", "Tools/build_lexicon.py", "Server/bridge.py", "project.yml", "Package.swift", ".github/workflows/ios.yml"]
 permissions:
   contents: read
 jobs:
@@ -19,7 +19,7 @@ jobs:
       group: ios-${{ github.ref }}-${{ matrix.layout }}
       cancel-in-progress: true
     runs-on: ${{ inputs.host || 'macos-15' }}
-    timeout-minutes: 40
+    timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:
