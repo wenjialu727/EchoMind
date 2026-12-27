@@ -2,7 +2,7 @@
 
 EchoMind 帮助英语学习者记住一个表达在特定语境中的意思。用户确认词义时，应用一并保留原句、选中位置和文章版本。日后修改正文，仍能从生词本或复习结果回到当时的句子。
 
-[设计、数据和网络边界](Docs/Architecture.md) · [阶段 2 验收步骤](Docs/LearningFlow.md) · [原生工程配置](project.yml)
+[设计、数据和网络边界](Docs/Architecture.md) · [阶段 3 验收步骤](Docs/Context.md) · [学习流程回归](Docs/LearningFlow.md) · [原生工程配置](project.yml)
 
 ## 体验学习流程
 
@@ -13,12 +13,20 @@ EchoMind 帮助英语学习者记住一个表达在特定语境中的意思。�
 
 > We see the river bank. Planes take off now.
 
-顶部的「出发去机场」是固定样文，可用于比较 bank 和 take off 的不同用法。自由选词和收藏从「新建」开始。词表共 27 个表达、41 个自编义项。应用的学习流程可以离线使用。图片识别、公开词典请求与音频播放目前仅在独立测试中运行。没有在线推理或付费接口。
+顶部的「出发去机场」是固定样文，可用于比较 bank 和 take off 的不同用法。自由选词和收藏从「新建」开始。优先使用 27 个精编表达、41 个原创义项，用本地 ECDICT 索引补充其他单词、短语和变形。导入、查词、收藏与复习均可离线完成。
+
+## 从文件开始
+
+- 选择一张英文图片，或从文件中打开 TXT。图片可转向、四边裁切并在本机进行英文识别。提交校对稿后，通过顶部版本菜单找回初稿。打开对应版本的「对照原图」查看原始图片。
+- 读到单词或短语时，点「AI 语境」查看释义建议、理由和句译。可以采纳、改选、手写，最后自行确认收藏。只想理解句子时点「译句」。AI 需要独立服务，默认不会启动收费模型。
+- 首页齿轮中可查看词典来源、调整服务地址。iOS 17.4 起还可用系统翻译入口，实际可用性取决于设备及语言包。
 
 ## 运行和复验
 
+首次准备先在仓库根目录执行 `python3 Tools/build_lexicon.py`。脚本校验固定版本的公开 CSV，生成 `Resources/English.elex`。也可用 `--source 文件路径` 提供哈希一致的本地 CSV。后续在同一工作区可断网构建。Windows 用 `python`。
+
 - iOS 17 或更高版本。在 Mac 上用 XcodeGen 2.49.1 执行 `xcodegen generate`，打开 `EchoMind.xcodeproj`，选择 EchoMind 和 iPhone 模拟器。签名和真机验证需单独处理。
-- Windows 需 Docker Desktop、Python 3.11 及已准备好的 `swift:6.1.2-noble` 镜像。双击 `Tools/TryEchoMind.cmd`，或执行 `python Tools/trial.py` 打开本机试用。试用页与 iOS 共用 Swift 核心，但采用临时数据文件与桌面交互。关闭进程或闲置 20 分钟后，临时容器及记录会一并移除。
+- Windows 试用需 Docker Desktop、Python 3.11 及已准备好的 `swift:6.1.2-noble` 镜像。双击 `Tools/TryEchoMind.cmd`，或执行 `python Tools/trial.py` 打开本机试用。试用页与 iOS 共用 Swift 核心，但采用临时数据文件与桌面交互。图片需要 RapidOCR，语境功能需要已安装的 Ollama 和 qwen2.5:3b。不会自动安装模型或调用付费服务。关闭进程或闲置 20 分钟后，临时容器及记录会一并移除。
 - 执行 `python Tools/local.py` 断网运行 Swift 测试、语法检查和样文校验，执行 `python Tools/trial.py --test` 检查完整学习过程。macOS 或 Linux 也可运行 `swift test`。本机检查不能代替 iOS 编译和手势验证。
 - Windows 可选执行 `Tools/desktop_probes.ps1`，需要已安装的英文系统语音、FFmpeg 和 ffprobe。脚本合成自编的英文片段，在指定时间点解码并校验音量，仅向公开词典请求固定词 apple。
 - macOS 集成测试用 `bash Tools/ios.sh`。标准托管运行器分别检查常规屏浅色、小屏深色，并保存提交、机型、日志、原始截图、工程和模拟器发布包。
@@ -34,4 +42,4 @@ python Tools/evidence.py build/run-RUN_ID
 
 ### 独立词库试验
 
-可选执行 `python Tools/dictionary_probe.py <原始CSV路径>`，接受 [ECDICT](https://github.com/skywind3000/ECDICT) 格式的文件。建立临时 SQLite 索引、检查查询并清除临时索引，仅保留 `build/dictionary.json`。大词库没有打包或上传。
+可选执行 `python Tools/dictionary_probe.py <原始CSV路径>`，接受 [ECDICT](https://github.com/skywind3000/ECDICT) 格式的文件。建立临时 SQLite 索引、检查查询并清除临时索引，仅保留 `build/dictionary.json`。这是早期 SQLite 容量实验。正式应用使用只读二分索引，原始 CSV 与生成索引均不写入 Git。
